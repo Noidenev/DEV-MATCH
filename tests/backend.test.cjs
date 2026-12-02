@@ -338,12 +338,25 @@ test('Invalid Supabase project metrics are rejected',async()=>{
   await assert.rejects(backend.loadOwnedProjectMetrics(),/invalid project metrics/);
 });
 test('Profile reviews are loaded by profile role from the public review RPC',async()=>{
-  const review={id:'review-id',reviewer_name:'Client',reviewer_initials:'CL',project_title:'Website',rating:4.7,text:'Great work',created_at:'2026-11-17T00:00:00Z',source:'agreement'};
-  const {backend,rpcCalls}=await setup({rpcResponses:{get_profile_reviews:{data:[review],error:null}}});
+  const review={id:'review-id',reviewer_name:'Client',reviewer_initials:'CL',project_title:'Website',rating:4.7,text:'Great work',created_at:'2026-11-17T00:00:00Z',project_started_at:'2026-11-01',project_completed_at:'2026-11-17',source:'agreement'};
+  const {backend,rpcCalls}=await setup({rpcResponses:{get_profile_reviews_with_timeline:{data:[review],error:null}}});
   const loaded=await backend.loadProfileReviews('profile-id','developer');
-  assert.equal(JSON.stringify(loaded),JSON.stringify([{id:'review-id',reviewerName:'Client',reviewerInitials:'CL',projectTitle:'Website',rating:4.7,text:'Great work',createdAt:'2026-11-17T00:00:00Z',criteria:{qualityOfWork:null,communication:null,meetingDeadline:null,clarityOfBrief:null,responsiveness:null,respectingScope:null},deliveryBadge:null,reply:null,source:'agreement'}]));
-  assert.equal(rpcCalls[0].name,'get_profile_reviews');
+  assert.equal(JSON.stringify(loaded),JSON.stringify([{id:'review-id',reviewerName:'Client',reviewerInitials:'CL',projectTitle:'Website',rating:4.7,text:'Great work',createdAt:'2026-11-17T00:00:00Z',projectStartedAt:'2026-11-01',projectCompletedAt:'2026-11-17',criteria:{qualityOfWork:null,communication:null,meetingDeadline:null,clarityOfBrief:null,responsiveness:null,respectingScope:null},deliveryBadge:null,reply:null,source:'agreement'}]));
+  assert.equal(rpcCalls[0].name,'get_profile_reviews_with_timeline');
   assert.equal(JSON.stringify(rpcCalls[0].args),JSON.stringify({p_profile_id:'profile-id',p_profile_role:'developer'}));
+});
+test('Agreement review state and submission use a validated single-star rating',async()=>{
+  const state={canReview:true,hasSubmitted:false,counterpartSubmitted:true,published:false,counterpartPublished:false,windowClosed:false,ownRating:null,counterpartRating:null};
+  const {backend,rpcCalls}=await setup({rpcResponses:{
+    get_my_agreement_review_state:{data:state,error:null},
+    submit_agreement_review:{data:'review-id',error:null}
+  }});
+  assert.deepEqual(await backend.loadAgreementReviewState('agreement-id'),state);
+  assert.equal(await backend.submitAgreementReview('agreement-id',5,'Great work'), 'review-id');
+  assert.deepEqual(rpcCalls.map(call=>call.name),['get_my_agreement_review_state','submit_agreement_review']);
+  assert.equal(JSON.stringify(rpcCalls[1].args),
+    JSON.stringify({p_agreement_id:'agreement-id',p_criteria:{rating:5},p_comment:'Great work'}));
+  await assert.rejects(backend.submitAgreementReview('agreement-id',6,''),/rating from 1 to 5/);
 });
 test('Public profile and directory rating summaries preserve separate roles and Bayesian scores',async()=>{
   const summary={review_count:'4',overall_rating:'4.5',adjusted_rating:'4.2222',quality_of_work:'4.5',communication:'4',meeting_deadline:'5',clarity_of_brief:null,responsiveness:null,respecting_scope:null};

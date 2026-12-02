@@ -9,16 +9,16 @@
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/css/dashboard.css?v=20261126-rebase-merge-v1">
   <link rel="stylesheet" href="assets/css/chat.css?v=20261127-proposal-dialogs-v2">
-  <link rel="stylesheet" href="assets/css/chat-payment.css?v=20261127-proposal-dialogs-v2">
+  <link rel="stylesheet" href="assets/css/chat-payment.css?v=20261202-single-star-rating-v1">
   <link rel="stylesheet" href="assets/css/project-detail-popup.css?v=20261126-rebase-merge-v1">
   <link rel="stylesheet" href="assets/css/client-shell.css?v=20261126-rebase-merge-v1">
   <link rel="stylesheet" href="assets/css/mode-switch-animation.css?v=20261030-client-mode-route">
-  <link rel="stylesheet" href="assets/css/mobile-navigation.css?v=20261127-mobile-search-icon-aligned-v1">
+  <link rel="stylesheet" href="assets/css/mobile-navigation.css?v=20261201-tablet-mobile-nav-v1">
   <script src="assets/js/mode-switch-state.js?v=20261030-client-mode-indicator"></script>
   <script src="assets/js/i18n.js?v=20261125-backend-workspace"></script>
 <script src="assets/vendor/supabase-2.119.0.js"></script>
 <link rel="stylesheet" href="assets/css/form-controls.css?v=20261126-optional-unified-v1">
-<script src="assets/js/deployment-config.js?v=20261126-env-config-v1"></script><script src="assets/js/backend.js?v=20261127-profile-photo-persistence-v2"></script>
+<script src="assets/js/deployment-config.js?v=20261126-env-config-v1"></script><script src="assets/js/backend.js?v=20261202-single-star-rating-v1"></script>
 <link rel="stylesheet" href="assets/css/developer-mode-icon.css?v=20261125-developer-mode-icon-v2">
   <script type="module" src="assets/js/site-motion.js?v=20261127-visible-motion"></script>
 </head>
@@ -74,7 +74,7 @@
     </nav>
     <div class="sidebar-foot"><span class="online-dot"></span>Secure chat</div>
   </aside>
-  <script src="assets/js/sidebar-navigation.js?v=20261125-responsive-orientation-v1"></script>
+  <script src="assets/js/sidebar-navigation.js?v=20261201-tablet-mobile-nav-v1"></script>
 
   <!-- Chat Viewport -->
   <div class="chat-viewport" id="chatViewport">
@@ -142,7 +142,7 @@
         </div>
 
         <div class="chat-header-actions">
-          <button class="chat-action-btn" id="roomPaymentButton" type="button" lang="id" hidden>Pembayaran</button>
+          <button class="chat-action-btn" id="roomPaymentButton" type="button" hidden>Project payments</button>
           <a class="chat-action-btn whatsapp-btn" id="activeWhatsAppBtn" href="#" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp">
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path transform="translate(3.6 3.6) scale(.7)" d="M17.5 14.4c-.3-.1-1.8-.9-2.1-1-.3-.1-.5-.1-.7.1s-.8 1-.9 1.2c-.2.2-.4.2-.7.1s-1.3-.5-2.5-1.5c-.9-.8-1.5-1.8-1.7-2.1-.2-.3 0-.5.1-.7.1-.1.3-.3.4-.5.1-.2.2-.3.3-.5s0-.4-.1-.5c-.1-.1-.7-1.7-1-2.3-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.6.1-.9.4s-1.2 1.2-1.2 2.9 1.2 3.4 1.4 3.6c.2.2 2.4 3.7 5.8 5.1 3.4 1.4 3.4.9 4 .9.6 0 2-.8 2.3-1.6.3-.8.3-1.5.2-1.6-.1-.1-.3-.2-.6-.3z" fill="currentColor"/></svg>
             <span class="wa-text">WhatsApp</span>
@@ -257,13 +257,13 @@
     </aside>
   </div>
 
-  <dialog id="roomPaymentDialog" class="room-payment-dialog" lang="id" aria-labelledby="roomPaymentTitle">
+  <dialog id="roomPaymentDialog" class="room-payment-dialog" lang="en" aria-labelledby="roomPaymentTitle">
     <header>
       <div>
-        <h2 id="roomPaymentTitle">Pembayaran proyek</h2>
+        <h2 id="roomPaymentTitle">Project payments</h2>
         <p id="roomPaymentSubtitle">Midtrans Sandbox</p>
       </div>
-      <form method="dialog"><button type="submit" aria-label="Tutup pembayaran">Tutup</button></form>
+      <form method="dialog"><button type="submit" aria-label="Close payments">Close</button></form>
     </header>
     <div class="room-payment-role" id="roomPaymentIdentity" hidden><span id="roomPaymentRole"></span></div>
     <p id="roomPaymentError" role="alert" hidden></p>
@@ -276,27 +276,20 @@
           <h2 id="agreementRatingTitle">Rate project</h2>
           <p id="agreementRatingSubtitle"></p>
         </div>
-        <button type="button" data-rating-close aria-label="Close rating">×</button>
       </header>
       <div class="agreement-rating-content">
         <fieldset class="agreement-rating-overall">
           <legend>Overall rating</legend>
-          <div class="agreement-rating-overall-value" aria-live="polite">
-            <span data-rating-overall-stars aria-hidden="true">☆☆☆☆☆</span>
-            <strong><span data-rating-overall-value>—</span> / 5</strong>
-          </div>
+          <div id="agreementRatingStars"></div>
+          <p id="agreementRatingSelection" aria-live="polite">Tap a star to rate</p>
         </fieldset>
-        <section class="agreement-rating-criteria">
-          <h3>Rate each part</h3>
-          <div id="agreementRatingCriteria"></div>
-        </section>
         <label class="agreement-rating-comment">
-          <span>Comment (optional)</span>
-          <textarea name="text" rows="3" maxlength="500"></textarea>
+          <span>Feedback (optional)</span>
+          <textarea name="text" rows="3" maxlength="500" placeholder="Share your experience working together."></textarea>
           <small><span id="agreementRatingCount">0</span> / 500</small>
         </label>
         <p class="agreement-rating-notice">
-          Overall rating is calculated from your three criteria. Reviews are published when both participants submit or after the 14-day window. You cannot edit a submitted review.
+          Reviews are published when both participants submit or after the 14-day window. You cannot edit a submitted review.
         </p>
         <p id="agreementRatingError" class="agreement-rating-error" role="alert" hidden></p>
       </div>
@@ -335,16 +328,16 @@
       <section id="roomPaymentSnapStep" class="room-payment-snap-step" hidden aria-label="Midtrans payment">
         <p id="roomPaymentSnapStatus" role="status" aria-live="polite" hidden></p>
         <details id="roomPaymentDemoGuide" class="room-payment-demo-guide" hidden>
-          <summary>Panduan pembayaran Sandbox</summary>
-          <p>Gunakan pembayaran sebelum waktu checkout berakhir.</p>
+          <summary>Sandbox payment guide</summary>
+          <p>Complete payment before the checkout expires.</p>
           <h3>BCA Virtual Account</h3>
           <ol>
             <li>Pilih BCA di Snap, lalu salin nomor virtual account.</li>
             <li>Tempel nomor tadi di simulator, klik <strong>Inquire</strong>, cocokkan nominalnya, lalu klik <strong>Pay</strong>. <a href="https://simulator.sandbox.midtrans.com/bca/va/index" target="_blank" rel="noopener noreferrer">Buka simulator BCA ↗</a></li>
-            <li>Kembali ke DEV-MATCH; status pembayaran akan diperbarui otomatis.</li>
+            <li>Return to DEV-MATCH; payment status will update automatically.</li>
           </ol>
-          <h3>Kartu tes</h3>
-          <p>Pilih kartu kredit atau debit. Isi <code>4811 1111 1111 1114</code>, masa berlaku <code>01/30</code>, CVV <code>123</code>, dan OTP <code>112233</code> jika diminta.</p>
+          <h3>Test card</h3>
+          <p>Choose a credit or debit card. Enter <code>4811 1111 1111 1114</code>, expiry <code>01/30</code>, CVV <code>123</code>, and OTP <code>112233</code> if prompted.</p>
         </details>
         <div id="roomPaymentSnapEmbed"></div>
       </section>
@@ -436,7 +429,7 @@
     </section>
   </dialog>
   <div id="proposalDetailsPrintContent" class="proposal-details-print-content"></div>
-  <script src="assets/js/chat-payment.js?v=20261128-handover-location-fix-v1"></script>
+  <script src="assets/js/chat-payment.js?v=20261202-single-star-rating-v1"></script>
   <dialog class="chat-proposal-dialog" id="proposeProjectDialog" aria-labelledby="proposeProjectTitle">
     <form class="chat-proposal-form" id="proposeProjectForm">
       <header class="chat-proposal-header">

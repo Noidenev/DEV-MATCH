@@ -8,20 +8,20 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/css/dashboard.css?v=20261126-rebase-merge-v1">
-  <link rel="stylesheet" href="assets/css/my-profile.css?v=20261128-integrated-rating-v1">
-  <link rel="stylesheet" href="assets/css/client-shell.css?v=20261125-responsive-orientation-v1">
+  <link rel="stylesheet" href="assets/css/my-profile.css?v=20261202-single-star-rating-v1">
+  <link rel="stylesheet" href="assets/css/client-shell.css?v=20261201-responsive-820px-v1">
   <link rel="stylesheet" href="assets/css/mode-switch-animation.css?v=20261030-active-indicator">
-  <link rel="stylesheet" href="assets/css/mobile-navigation.css?v=20261127-mobile-search-icon-aligned-v1">
-  <link rel="stylesheet" href="assets/css/developer-public-profile.css?v=20261127-client-developer-profile-layout-v1">
+  <link rel="stylesheet" href="assets/css/mobile-navigation.css?v=20261201-tablet-mobile-nav-v1">
+  <link rel="stylesheet" href="assets/css/developer-public-profile.css?v=20261201-developer-profile-heading-v2">
   <link rel="stylesheet" href="assets/css/favorite-feedback.css?v=20261125-responsive-orientation-v1">
   <link rel="stylesheet" href="assets/css/custom-select.css?v=20261123-no-ring-select-v1">
   <link rel="stylesheet" href="assets/css/developer-profile.css?v=20261126-rebase-merge-v1">
   <link rel="stylesheet" href="assets/css/project-detail.css?v=20261127-own-project">
   <link rel="stylesheet" href="assets/css/comment-system.css?v=20261126-rebase-merge-v1">
-  <script src="assets/js/i18n.js?v=20261103-profile-editor-v2"></script>
+  <script src="assets/js/i18n.js?v=20261201-rating-empty-dash-v1"></script>
 <script src="assets/vendor/supabase-2.119.0.js"></script>
 <link rel="stylesheet" href="assets/css/form-controls.css?v=20261126-placeholder-unified-v1">
-<script src="assets/js/deployment-config.js?v=20261126-env-config-v1"></script><script src="assets/js/backend.js?v=20261127-profile-photo-persistence-v2"></script>
+<script src="assets/js/deployment-config.js?v=20261126-env-config-v1"></script><script src="assets/js/backend.js?v=20261202-single-star-rating-v1"></script>
 <link rel="stylesheet" href="assets/css/developer-mode-icon.css?v=20261125-developer-mode-icon-v2">
 <link rel="stylesheet" href="assets/css/profile-overview.css?v=20261126-profile-overview-v11">
   <script type="module" src="assets/js/site-motion.js?v=20261127-visible-motion"></script>
@@ -54,11 +54,11 @@
     </nav>
     <div class="sidebar-foot"><span class="online-dot"></span>Demo workspace</div>
   </aside>
-  <script src="assets/js/sidebar-navigation.js?v=20261125-responsive-orientation-v1"></script>
+  <script src="assets/js/sidebar-navigation.js?v=20261201-tablet-mobile-nav-v1"></script>
 
   <main class="dashboard profile-page">
     <p id="profileStatus" role="status" aria-live="polite">Loading developer profile…</p>
-    <header class="profile-page-heading"><div><p class="eyebrow">Developers</p><h1>Developer Profile</h1></div></header>
+    <header class="profile-page-heading"><div><h1>Developer's Profile</h1></div></header>
     <nav class="public-profile-breadcrumb" aria-label="Breadcrumb"><a href="devmatch-find-developers.html">Developers</a><span>›</span><b id="breadcrumbName">Developer</b></nav>
     <div class="client-profile-layout" id="clientProfileLayout" hidden>
       <div class="client-profile-main">
@@ -119,7 +119,7 @@
         <div class="profile-stats" aria-label="Developer statistics">
           <article class="profile-stat"><span>Showcase</span><strong id="statProjects">0</strong><small>projects</small></article>
           <article class="profile-stat"><span>Project favorites</span><strong id="statProjectFavorites">0</strong><small>saves</small></article>
-          <article class="profile-stat"><span>Client rating</span><strong id="statRating">—</strong><small id="statReviewCount">no reviews yet</small></article>
+          <article class="profile-stat"><span>Client rating</span><strong id="statRating">-</strong><small id="statReviewCount">-</small></article>
           <article class="profile-stat"><span>Profile views</span><strong id="statViews">0</strong><small>all time</small></article>
         </div>
         <div class="showcase-card">
@@ -159,7 +159,7 @@
   <script src="assets/js/profile-contact.js?v=20261127-direct-message-self-v1"></script>
   <script src="assets/js/profile-overview.js?v=20261126-profile-overview-v1"></script>
   <script src="assets/js/profile-review-actions.js?v=20261128-integrated-rating-v1"></script>
-  <script src="assets/js/developer-profile.js?v=20261128-integrated-rating-v1"></script>
+  <script src="assets/js/developer-profile.js?v=20261202-single-star-rating-v1"></script>
   <script src="assets/js/nav-behavior.js?v=20261125-responsive-orientation-v1"></script>
 <script src="assets/js/presence.js?v=20261119-global"></script>
 </body>

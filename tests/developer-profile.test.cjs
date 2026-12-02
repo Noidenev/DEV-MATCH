@@ -44,6 +44,12 @@ test('Client-facing developer profiles use visitor actions and matching profile 
   assert.match(publicProfileCss,/client-developer-profile-view \.client-profile-actions \.profile-actions\{display:flex/);
 });
 
+test('developer profile uses the replacement heading across viewports',()=>{
+  assert.match(html,/<header class="profile-page-heading"><div><h1>Developer's Profile<\/h1><\/div><\/header>/);
+  assert.doesNotMatch(html,/<p class="eyebrow">Developers<\/p>|Developer Profile/);
+  assert.match(publicProfileCss,/\.client-developer-profile-view \.profile-page-heading h1\{color:var\(--profile-muted\);font-size:10px;font-weight:700;line-height:1\.2;letter-spacing:\.07em;text-transform:uppercase\}/);
+});
+
 test('Visitor Connected Apps links only expose connected services with logos and arrows',()=>{
   assert.match(source,/function renderConnectedApps\(profile\)/);
   assert.match(source,/apps\.filter\(app=>app\.connected\)/);

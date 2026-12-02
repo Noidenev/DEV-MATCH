@@ -287,7 +287,7 @@
             </div>
 
             <p class="dev-bio">${escapeHtml(dev.bio)}</p>
-            <p class="dev-rating-badge">${dev.ratingCount === 0 ? 'Belum ada rating'
+            <p class="dev-rating-badge">${dev.ratingCount === 0 ? '-'
               : dev.ratingCount < 3 ? 'New'
                 : `★ ${dev.overallRating.toFixed(1)} · ${dev.ratingCount} reviews`}</p>
 

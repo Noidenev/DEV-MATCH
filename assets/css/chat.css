@@ -2704,6 +2704,43 @@ button.chat-attachment-card:hover {
   color: #68470a;
   overflow-wrap: anywhere;
 }
+.chat-project-proposal-card > .chat-proposal-funds-released {
+  margin: 10px 0 8px;
+  padding: 10px 12px;
+  border: 1px solid #b9e8ca;
+  border-radius: 10px;
+  background: #e8f7ed;
+  color: #16653d;
+  font-weight: 750;
+}
+.chat-project-proposal-card > .chat-proposal-rating-notice,
+.chat-project-proposal-card > .chat-proposal-own-rating {
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: #f2f4f7;
+  color: #404858;
+}
+.chat-project-proposal-card > .chat-proposal-published-ratings {
+  display: grid;
+  gap: 5px;
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid #dfe3e9;
+  border-radius: 10px;
+  background: #f8f9fb;
+}
+.chat-proposal-published-ratings p {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  color: #343a46;
+  font-size: 12px;
+}
+.chat-proposal-published-ratings strong {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
 .chat-proposal-card-wait {
   display: grid;
   min-height: 38px;

@@ -700,7 +700,7 @@
             </div>
 
             <div class="client-card-meta">
-              <p class="client-rating-badge">${client.ratingCount === 0 ? 'Belum ada rating'
+              <p class="client-rating-badge">${client.ratingCount === 0 ? '-'
                 : client.ratingCount < 3 ? 'New'
                   : `★ ${client.overallRating.toFixed(1)} · ${client.ratingCount} reviews`}</p>
               <div class="meta-row">

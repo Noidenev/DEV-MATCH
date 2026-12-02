@@ -4,13 +4,14 @@ create index if not exists favorites_client_developer_count_idx
   on public.favorites (item_id)
   where item_type = 'developer' and workspace_role = 'client';
 
-create function public.get_landing_featured_projects()
+create or replace function public.get_landing_featured_projects()
 returns table (
   id text,
   title text,
   project_type text,
   category text,
   price text,
+  cover_image text,
   data jsonb,
   created_at timestamptz,
   updated_at timestamptz,
@@ -27,6 +28,7 @@ as $$
     p.project_type,
     p.category,
     p.price,
+    p.cover_image,
     p.data,
     p.created_at,
     p.updated_at,
@@ -43,7 +45,7 @@ $$;
 revoke all on function public.get_landing_featured_projects() from public;
 grant execute on function public.get_landing_featured_projects() to anon, authenticated;
 
-create function public.get_landing_featured_developers()
+create or replace function public.get_landing_featured_developers()
 returns table (
   id uuid,
   display_name text,

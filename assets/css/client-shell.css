@@ -64,7 +64,7 @@ body.client-shell-page .sidebar-foot a{display:none}
   body.client-shell-page .mode{padding:7px 9px;font-size:13px}
   body.client-shell-page .top-actions{gap:8px}
 }
-@media(orientation: portrait){
+@media(orientation: portrait), (max-width: 820px){
   body.client-shell-page{--sidebar:66px}
   body.client-shell-page .topbar,
   body.client-shell-page .profile-topbar{grid-template-columns:155px minmax(120px,1fr) auto}
@@ -99,7 +99,7 @@ body.client-shell-page .sidebar-foot a{display:none}
   body.client-shell-page .user-link>span:nth-child(2),
   body.client-shell-page .user-link>svg{display:none}
 }
-@media(orientation: portrait){
+@media(orientation: portrait), (max-width: 820px){
   body.client-shell-page .mode-switch{padding:4px}
   body.client-shell-page .mode-switch>.mode{padding:0 8px}
   body.client-shell-page .mode-switch>.mode,

@@ -36,8 +36,11 @@
     {id:'remaining-paid', agreement:{project_status:'AWAITING_HANDOVER', escrow_status:'REMAINING_HELD'}},
     {id:'system-handed-over', agreement:{project_status:'AWAITING_RESULT_ACCEPTANCE', escrow_status:'REMAINING_HELD'}},
     {id:'problem-reported', agreement:{project_status:'DISPUTED', escrow_status:'REMAINING_HELD'}},
-    {id:'completed', agreement:{project_status:'COMPLETED'}},
-    {id:'rated', agreement:{project_status:'COMPLETED', own_rating:4}}
+    {id:'completed', agreement:{project_status:'COMPLETED', rating:{state:'can_rate'}}},
+    {id:'other-submitted', agreement:{project_status:'COMPLETED', rating:{state:'other_submitted', other:{name:'Rafi', submitted:true}}}},
+    {id:'submitted', agreement:{project_status:'COMPLETED', rating:{state:'submitted', mine:{rating:4, published:false}}}},
+    {id:'published', agreement:{project_status:'COMPLETED', rating:{state:'published', ratings:{client:5, developer:4}}}},
+    {id:'unavailable', agreement:{project_status:'COMPLETED', rating:{state:'unavailable', reason:'The 14-day rating window has ended.'}}}
   ];
 
   const convListEl = document.getElementById('chatConvList');
@@ -108,8 +111,6 @@
   let currentFilter = 'all';
   let searchQuery = '';
   let realtimeChannel = null;
-  let dpCountdownTimer = null;
-  const dpExpiryRefreshAfter = new Map();
   const proposalCardRefreshes = new Map();
 
   function syncMobileChatRoomNavbar(isRoomOpen) {
@@ -493,8 +494,9 @@
     const revisionsUsed = Math.max(0, Number(agreement.revisions_used) || 0);
     const revisionsLeft = Math.max(0, revisionLimit - revisionsUsed);
     const progressApproved = Boolean(agreement.progress_approved || ['APPROVED', 'AUTO_APPROVED'].includes(review));
-    const ownRating = Number(agreement.own_rating);
-    const rated = ownRating >= 1 && ownRating <= 5 || (isClient ? agreement.client_rated : agreement.developer_rated);
+    const rating = agreement.rating || {state: 'unavailable'};
+    const ratingState = rating.state;
+    const ownRating = Number(rating.mine?.rating ?? agreement.own_rating);
     const conversation = getActiveConversation();
     const contact = example ? (isClient ? 'Rafi' : 'Dina')
       : conversation?.contactDisplayName || conversation?.name || (isClient ? 'the developer' : 'the client');
@@ -504,6 +506,13 @@
     const action = (label, value, primary = true) =>
       button(label, ` data-proposal-payments="${cardId}" data-proposal-payment-action="${value}"`, primary);
     const wait = label => `<span class="chat-proposal-card-wait">${escapeHtml(label)}</span>`;
+    const disabledAction = label => `<button type="button" disabled>${escapeHtml(label)}</button>`;
+    const ratingText = value => {
+      const score = Number(value);
+      if (!Number.isFinite(score) || score < 1 || score > 5) return '';
+      const filled = Math.round(score);
+      return `${'★'.repeat(filled)}${'☆'.repeat(5 - filled)} ${score.toFixed(1)}/5`;
+    };
     const actions = [];
     let status = 'Pending', tone = 'pending', note = '', reason = '', revisionSummary = '', extra = '', step = 0;
     const awaitingDp = isAccepted && project === 'NOT_STARTED' && escrow === 'AWAITING_DP';
@@ -535,13 +544,34 @@
         note = 'A reviewer is looking into this project. Payments are on hold.';
         actions.push(wait('Dispute under review'));
       } else if (project === 'COMPLETED') {
-        status = 'Completed'; tone = 'success'; step = rated ? 7 : 6;
-        note = 'Result accepted. The remaining payment was released in the demo.';
-        if (rated) {
-          if (ownRating >= 1 && ownRating <= 5) extra = `<p class="chat-proposal-own-rating">Your rating: ${ownRating.toFixed(1)}/5</p>`;
-          actions.push(wait('Rating submitted'));
-        } else if (isClient || isDeveloper) {
+        status = 'Completed'; tone = 'success'; step = ratingState === 'published' ? 7 : 6;
+        const counterpartName = rating.other?.name || rating.counterpartReviewerName || contact;
+        note = isDeveloper ? 'Result accepted.' :
+          `Result accepted. ${formatProposalAmount(remaining)} was released to ${contact} (demo payment).`;
+        if (isDeveloper) {
+          extra = `<p class="chat-proposal-funds-released">Funds released: ${formatProposalAmount(remaining)} has been released to you (demo payment).</p>`;
+        }
+        if (ratingState === 'can_rate') {
           actions.push(action('Rate', 'rate'));
+        } else if (ratingState === 'other_submitted') {
+          extra += `<p class="chat-proposal-rating-notice">${escapeHtml(counterpartName)} has submitted a review. Submit yours to publish both reviews.</p>`;
+          actions.push(action('Rate', 'rate'));
+        } else if (ratingState === 'submitted') {
+          const mine = ratingText(rating.mine?.rating ?? ownRating);
+          extra += `<p class="chat-proposal-own-rating">Your rating: ${escapeHtml(mine || 'Submitted')}</p>
+            <p class="chat-proposal-rating-notice">Published when ${escapeHtml(counterpartName)} rates too, or after 14 days.</p>`;
+          actions.push(disabledAction('Rating submitted'));
+        } else if (ratingState === 'published') {
+          const clientStars = ratingText(rating.ratings?.client);
+          const developerStars = ratingText(rating.ratings?.developer);
+          extra += `<div class="chat-proposal-published-ratings">
+            <p>Client: <strong>${escapeHtml(clientStars)}</strong></p>
+            <p>Developer: <strong>${escapeHtml(developerStars)}</strong></p>
+          </div>`;
+          actions.push(wait('Project completed'));
+        } else {
+          extra += `<p class="chat-proposal-rating-notice">${escapeHtml(rating.reason || 'Rating is not available for this project.')}</p>`;
+          actions.push(disabledAction('Rating not available'));
         }
       } else if (project === 'AWAITING_RESULT_ACCEPTANCE' || agreement.handover_status === 'AWAITING_CLIENT') {
         status = isClient ? 'Accept result' : 'Handed over'; step = 6;
@@ -622,13 +652,8 @@
       note = 'Open proposal details to check its current status.';
     }
 
-    const expiration = awaitingDp && dpStatus === 'pending' &&
-      typeof agreement.dp_expires_at === 'string' && UUID_PATTERN.test(agreement.dp_payment_id || '') &&
-      typeof agreement.dp_order_id === 'string'
-      ? `${isClient ? '<p class="chat-proposal-dp-expiry-note">Time left to pay: ' : '<span hidden>'}<time
-          class="chat-proposal-dp-countdown" data-dp-countdown datetime="${escapeHtml(agreement.dp_expires_at)}"
-          data-dp-expires-at="${escapeHtml(agreement.dp_expires_at)}" data-dp-payment-id="${escapeHtml(agreement.dp_payment_id)}"
-          data-dp-order-id="${escapeHtml(agreement.dp_order_id)}">Checking status…</time>${isClient ? '</p>' : '</span>'}`
+    const expiration = awaitingDp && dpStatus === 'pending' && isClient
+      ? '<p class="chat-proposal-dp-expiry-note">Checkout expires in 10 minutes and you can retry.</p>'
       : '';
     const rows = [
       ['Price', formatProposalAmount(total)],
@@ -643,7 +668,7 @@
       <dl>${rows.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>
       <ol class="chat-proposal-step-track" aria-label="Project milestones">${steps.map((label, index) =>
         `<li class="${index < step ? 'is-complete' : ''}">${escapeHtml(label)}<span class="visually-hidden">${index < step ? ' completed' : ' upcoming'}</span></li>`).join('')}</ol>
-      <p>${escapeHtml(note)}</p>${expiration}
+      <p>${escapeHtml(note)}</p>      ${expiration}
       ${reason ? `<p class="chat-proposal-card-reason">${escapeHtml(reason)}</p>` : ''}
       ${revisionSummary ? `<p class="chat-proposal-revision-count">${escapeHtml(revisionSummary)}</p>` : ''}
       ${extra}
@@ -651,48 +676,6 @@
       ${example ? '' : `<div class="chat-proposal-card-links">${button('View details', ` data-proposal-view="${cardId}"`)}
         ${isAccepted ? button('Project payments', ` data-proposal-payments="${cardId}"`) : ''}</div>`}
     </article>`;
-  }
-
-  async function refreshExpiredDp(paymentId, orderId) {
-    const nextAllowedAt = dpExpiryRefreshAfter.get(paymentId) || 0;
-    if (Date.now() < nextAllowedAt || document.visibilityState !== 'visible') return;
-    dpExpiryRefreshAfter.set(paymentId, Date.now() + 30000);
-    try {
-      const {data, error} = await client.functions.invoke('payments', {
-        body: {action: 'refresh-status', paymentId, orderId}
-      });
-      if (error) throw await edgeError(error, 'Unable to verify the expired DP payment.');
-      const result = data?.data;
-      if (result?.paymentId !== paymentId ||
-          !['pending', 'paid', 'expired', 'failed', 'cancelled'].includes(result.status)) {
-        throw new Error('Payment status service returned an invalid response.');
-      }
-      if (result.status !== 'pending') dpExpiryRefreshAfter.delete(paymentId);
-      if (activeConvId) await loadMessages(activeConvId);
-    } catch (error) {
-      console.error('Unable to verify an expired DP payment.', error);
-      setStatus(error.message || 'Unable to verify the DP payment status.', true);
-    }
-  }
-
-  function updateDpCountdowns() {
-    document.querySelectorAll('.chat-proposal-dp-countdown').forEach(countdown => {
-      const expiresAt = Date.parse(countdown.dataset.dpExpiresAt || '');
-      if (!Number.isFinite(expiresAt)) {
-        countdown.textContent = 'Expiry unavailable';
-        return;
-      }
-      const remaining = expiresAt - Date.now();
-      if (remaining <= 0) {
-        countdown.textContent = 'Checking payment status…';
-        void refreshExpiredDp(countdown.dataset.dpPaymentId, countdown.dataset.dpOrderId);
-        return;
-      }
-      const seconds = Math.floor(remaining / 1000);
-      const hours = Math.floor(seconds / 3600);
-      const minutes = Math.floor((seconds % 3600) / 60);
-      countdown.textContent = `${hours}h ${minutes}m ${seconds % 60}s`;
-    });
   }
 
   function renderProposalCardStagePreview() {
@@ -1808,7 +1791,7 @@
     const agreement = proposal?.agreement;
     if (!agreement) return;
     const updates = {
-      dp_payment_status: agreement.dp_payment_id ? agreement.dp_payment_status : detail.dpStatus,
+      dp_payment_status: detail.dpStatus || agreement.dp_payment_status,
       remaining_payment_status: detail.remainingStatus,
       project_status: detail.projectStatus,
       escrow_status: detail.escrowStatus,
@@ -1994,7 +1977,6 @@
       if (cardPreview && threadContainerEl) threadContainerEl.scrollTop = 0;
       else scrollThreadToBottom();
     }
-    updateDpCountdowns();
     updateDetailPaneVisibility();
   }
 
@@ -2218,7 +2200,6 @@
   }
 
   let activityTimer;
-  dpCountdownTimer = window.setInterval(updateDpCountdowns, 1000);
   const proposalCardTimer = window.setInterval(() => {
     if (document.hidden) return;
     const activeProposal = getActiveConversation()?.messages?.findLast(({proposal}) =>
@@ -2244,7 +2225,6 @@
   }
   document.addEventListener('visibilitychange',()=>{
     if(currentUser)void syncActivity();
-    if(document.visibilityState === 'visible') updateDpCountdowns();
   });
   async function startRealtime() {
     const {data, error} = await client.auth.getSession();
@@ -2301,15 +2281,6 @@
           console.error('Unable to refresh a project proposal.', error);
           setStatus(error.message || 'Unable to refresh the proposal.', true);
         }
-      })
-      .on('postgres_changes', {
-        event: 'UPDATE',
-        schema: 'public',
-        table: 'payments'
-      }, payload => {
-        const payment = payload.new;
-        if (!['paid', 'expired', 'failed', 'cancelled'].includes(payment?.status)) return;
-        refreshVisibleProposalAgreement(payment.agreement_id);
       })
       .on('postgres_changes', {
         event: '*',
@@ -3458,7 +3429,6 @@
 
   window.addEventListener('beforeunload', () => {
     clearInterval(activityTimer);
-    clearInterval(dpCountdownTimer);
     clearInterval(proposalCardTimer);
     if (realtimeChannel) void client.removeChannel(realtimeChannel);
     presenceChannels.forEach(channel => void client.removeChannel(channel));

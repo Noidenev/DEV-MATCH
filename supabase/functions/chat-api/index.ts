@@ -439,10 +439,11 @@ async function attachMessageProjectContexts(
   });
 }
 
-function exposeProposal(row, agreement = null, paymentState = null, dpPayment = null, ownReview = null) {
+function exposeProposal(row, agreement = null, paymentState = null, ratingState = null) {
   const paymentRoom = paymentState?.room || null;
   const ratings = paymentRoom?.ratings || {};
   const payments = Array.isArray(paymentState?.payments) ? paymentState.payments : [];
+  const dpPayment = payments.findLast(payment => payment.kind === 'DP');
   return {
     id: row.id,
     conversation_id: row.conversation_id,
@@ -464,7 +465,7 @@ function exposeProposal(row, agreement = null, paymentState = null, dpPayment = 
     agreement: agreement ? {
       id: agreement.id,
       payment_status: agreement.payment_status,
-      dp_payment_status: dpPayment?.status ?? payments.findLast(payment => payment.kind === 'DP')?.status ?? null,
+      dp_payment_status: dpPayment?.status?.toLowerCase() || null,
       remaining_payment_status: payments.findLast(payment => payment.kind === 'REMAINING')?.status ?? null,
       escrow_status: paymentRoom?.escrow || 'AWAITING_DP',
       project_status: paymentRoom?.project || 'NOT_STARTED',
@@ -481,16 +482,11 @@ function exposeProposal(row, agreement = null, paymentState = null, dpPayment = 
       handover_status: paymentRoom?.handover?.status || null,
       dispute_status: paymentRoom?.dispute?.status || null,
       cancellation_reason: paymentRoom?.cancellationReason || null,
-      dp_payment_id: dpPayment?.id || null,
-      dp_order_id: dpPayment?.midtrans_order_id || null,
-      dp_expires_at: dpPayment?.expires_at || null,
-      own_rating: ownReview
-        ? ownReview.legacy_rating ?? (
-          ownReview.reviewer_role === 'client'
-            ? ownReview.quality_of_work + ownReview.communication + ownReview.meeting_deadline
-            : ownReview.clarity_of_brief + ownReview.responsiveness + ownReview.respecting_scope
-        ) / 3
-        : null,
+      rating: ratingState || {
+        state: 'unavailable',
+        reason: 'Rating status is unavailable. Refresh to try again.'
+      },
+      own_rating: ratingState?.mine?.rating ?? null,
       client_rated: Boolean(ratings.client),
       developer_rated: Boolean(ratings.developer),
       created_at: agreement.created_at
@@ -518,43 +514,29 @@ async function getProposalDetailsByIds(supabaseUrl, serviceRoleKey, proposalIds,
   ]);
   const agreementsByProposal = new Map(agreements.map(agreement => [agreement.proposal_id, agreement]));
   const agreementIds = agreements.map(agreement => agreement.id);
-  const [paymentRooms, dpPayments, ownReviews] = agreementIds.length
+  const [paymentRooms, ratingStates] = agreementIds.length
     ? await Promise.all([
       requestRows(supabaseUrl, serviceRoleKey, 'payment_agreement_rooms', {
         select: 'agreement_id,state',
         agreement_id: `in.(${agreementIds.join(',')})`
       }),
-      requestRows(supabaseUrl, serviceRoleKey, 'payments', {
-        select: 'id,agreement_id,midtrans_order_id,status,expires_at,created_at',
-        agreement_id: `in.(${agreementIds.join(',')})`,
-        kind: 'eq.dp',
-        order: 'created_at.desc'
-      }, {allowMissingTable: true}),
-      viewerId ? requestRows(supabaseUrl, serviceRoleKey, 'agreement_reviews', {
-        select: 'agreement_id,reviewer_role,legacy_rating,quality_of_work,communication,meeting_deadline,clarity_of_brief,responsiveness,respecting_scope',
-        reviewer_id: `eq.${viewerId}`,
-        agreement_id: `in.(${agreementIds.join(',')})`
-      }, {allowMissingTable: true}) : []
+      viewerId ? requestRpc(supabaseUrl, serviceRoleKey, 'get_agreement_proposal_rating_states', {
+        p_agreement_ids: agreementIds,
+        p_viewer_id: viewerId
+      }) : {}
     ])
-    : [[], [], []];
+    : [[], {}];
   const stateByAgreement = new Map(paymentRooms.map(paymentRoom => [
     paymentRoom.agreement_id, paymentRoom.state || null
   ]));
-  const dpPaymentByAgreement = new Map();
-  const ownReviewByAgreement = new Map(ownReviews.map(review => [review.agreement_id, review]));
-  for (const payment of dpPayments) {
-    if (!dpPaymentByAgreement.has(payment.agreement_id)) {
-      dpPaymentByAgreement.set(payment.agreement_id, payment);
-    }
-  }
+  const ratingStateByAgreement = new Map(Object.entries(ratingStates || {}));
   return new Map(proposals.map(proposal => {
     const agreement = agreementsByProposal.get(proposal.id);
     return [proposal.id, exposeProposal(
       proposal,
       agreement,
       stateByAgreement.get(agreement?.id),
-      dpPaymentByAgreement.get(agreement?.id),
-      ownReviewByAgreement.get(agreement?.id)
+      ratingStateByAgreement.get(agreement?.id)
     )];
   }));
 }

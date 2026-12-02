@@ -1345,12 +1345,16 @@
 
   function projectReviewRecord(row) {
     const rating = Number(row?.rating);
+    const projectStartedAt = row?.project_started_at ?? null;
+    const projectCompletedAt = row?.project_completed_at ?? null;
     if (!row || typeof row.id !== 'string' || !row.id
       || !Number.isFinite(rating) || rating < 1 || rating > 5
       || typeof row.reviewer_name !== 'string'
       || typeof row.reviewer_initials !== 'string'
       || typeof row.project_title !== 'string'
-      || typeof row.text !== 'string') {
+      || typeof row.text !== 'string'
+      || (projectStartedAt !== null && typeof projectStartedAt !== 'string')
+      || (projectCompletedAt !== null && typeof projectCompletedAt !== 'string')) {
       throw new Error('Supabase returned an invalid project review.');
     }
     return {
@@ -1361,6 +1365,8 @@
       rating,
       text: row.text,
       createdAt: row.created_at,
+      projectStartedAt,
+      projectCompletedAt,
       criteria: {
         qualityOfWork: row.quality_of_work ?? null,
         communication: row.communication ?? null,
@@ -1406,7 +1412,7 @@
       || !['client', 'developer'].includes(profileRole)) {
       throw new TypeError('A profile ID and profile role are required.');
     }
-    const {data, error} = await client.rpc('get_profile_reviews', {
+    const {data, error} = await client.rpc('get_profile_reviews_with_timeline', {
       p_profile_id: profileId,
       p_profile_role: profileRole
     });
@@ -1469,22 +1475,30 @@
     if (error) throw error;
     if (!data || typeof data.canReview !== 'boolean'
       || typeof data.hasSubmitted !== 'boolean'
-      || typeof data.counterpartSubmitted !== 'boolean') {
+      || typeof data.counterpartSubmitted !== 'boolean'
+      || typeof data.published !== 'boolean'
+      || typeof data.counterpartPublished !== 'boolean'
+      || typeof data.windowClosed !== 'boolean'
+      || (data.ownRating !== null && (typeof data.ownRating !== 'number'
+        || !Number.isFinite(data.ownRating) || data.ownRating < 1 || data.ownRating > 5))
+      || (data.counterpartRating !== null && (typeof data.counterpartRating !== 'number'
+        || !Number.isFinite(data.counterpartRating) || data.counterpartRating < 1
+        || data.counterpartRating > 5))) {
       throw new Error('Supabase returned an invalid agreement review state.');
     }
     return data;
   }
 
-  async function submitAgreementReview(agreementId, criteria, comment = '') {
+  async function submitAgreementReview(agreementId, rating, comment = '') {
     if (typeof agreementId !== 'string' || !agreementId
-      || !criteria || typeof criteria !== 'object' || Array.isArray(criteria)
+      || !Number.isInteger(rating) || rating < 1 || rating > 5
       || typeof comment !== 'string' || comment.length > 500) {
-      throw new TypeError('An agreement ID, rating criteria, and a comment up to 500 characters are required.');
+      throw new TypeError('An agreement ID, a rating from 1 to 5, and a comment up to 500 characters are required.');
     }
     await currentAccount();
     const {data, error} = await client.rpc('submit_agreement_review', {
       p_agreement_id: agreementId,
-      p_criteria: criteria,
+      p_criteria: {rating},
       p_comment: comment.trim()
     });
     if (error) throw error;

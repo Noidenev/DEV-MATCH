@@ -2,7 +2,7 @@ import {matchingAmount, requireCondition} from './midtrans.mjs';
 
 const now = () => new Date().toISOString();
 export const emptyState = () => ({room: null, payments: [], ledger: [], events: []});
-export const terminal = status => ['PAID', 'EXPIRED', 'CANCELLED'].includes(status);
+export const terminal = status => ['PAID', 'EXPIRED', 'FAILED', 'CANCELLED'].includes(status);
 const clientActions = new Set([
   'accept', 'decline', 'revision', 'approve', 'approve-progress', 'request-progress-update', 'accept-result',
   'cancel', 'dispute'
@@ -36,7 +36,7 @@ export function agreementPaymentState(agreement) {
   const dp = Number(agreement?.dp_amount);
   requireCondition(agreement?.id && terms && Number.isSafeInteger(total) && total > 0 &&
     Number.isSafeInteger(dp) && dp > 0 && dp <= total,
-  'Agreement pembayaran tidak valid.', 409);
+  'The project agreement is not valid for payment.', 409);
   const scopeItems = Array.isArray(terms.scope) ? terms.scope : [];
   const revisionCount = Number(terms.revisionCount);
   return {
@@ -122,64 +122,64 @@ export function paymentSnapshot(state, role, checkoutConfigured) {
 
 function text(value, label, limit = 2000) {
   requireCondition(typeof value === 'string' && value.trim() && value.trim().length <= limit,
-    `${label} wajib diisi (maksimal ${limit} karakter).`, 400);
+    `${label} is required (maximum ${limit} characters).`, 400);
   return value.trim();
 }
 
 function deliveryLinks(value) {
-  const links = text(value, 'Tautan hasil proyek').split(/\r?\n/).map(link => link.trim()).filter(Boolean);
+  const links = text(value, 'Project result links').split(/\r?\n/).map(link => link.trim()).filter(Boolean);
   requireCondition(links.every(link => URL.canParse(link) && new URL(link).protocol === 'https:'),
-    'Isi satu tautan HTTPS per baris.', 400);
+    'Enter one HTTPS link per line.', 400);
   return links;
 }
 
 function progressFile(file, agreementId, actorId, type, maximumBytes) {
-  requireCondition(file && typeof file === 'object' && !Array.isArray(file), 'File progress tidak valid.', 400);
+  requireCondition(file && typeof file === 'object' && !Array.isArray(file), 'Progress file is invalid.', 400);
   const prefix = `${agreementId}/${actorId}/`;
-  const name = text(file.name, 'Nama file', 120);
+  const name = text(file.name, 'File name', 120);
   requireCondition(typeof file.path === 'string' && file.path.startsWith(prefix) &&
     /^[A-Za-z0-9._-]{1,180}$/.test(file.path.slice(prefix.length)),
-  'Lokasi file progress tidak valid.', 400);
+  'Progress file path is invalid.', 400);
   requireCondition(progressFileTypes.has(file.type) && (type === 'video'
     ? file.type.startsWith('video/') : file.type.startsWith('image/')),
-  'Format file progress tidak didukung.', 400);
+  'Progress file format is not supported.', 400);
   requireCondition(Number.isSafeInteger(file.size) && file.size > 0 && file.size <= maximumBytes,
-    'Ukuran file progress tidak valid.', 400);
+    'Progress file size is invalid.', 400);
   const result = {path: file.path, name, type: file.type, size: file.size};
   if (type === 'video') {
     requireCondition(Number.isFinite(file.durationSeconds) && file.durationSeconds > 0 &&
-      file.durationSeconds <= 300, 'Durasi video maksimal 5 menit.', 400);
+      file.durationSeconds <= 300, 'Videos must be no longer than 5 minutes.', 400);
     result.durationSeconds = Math.ceil(file.durationSeconds);
   }
   return result;
 }
 
 function handoverFile(file, agreementId, actorId) {
-  requireCondition(file && typeof file === 'object' && !Array.isArray(file), 'File handover tidak valid.', 400);
+  requireCondition(file && typeof file === 'object' && !Array.isArray(file), 'Handover file is invalid.', 400);
   const prefix = `${agreementId}/${actorId}/`;
-  const name = text(file.name, 'Nama file', 120);
+  const name = text(file.name, 'File name', 120);
   const storedName = typeof file.path === 'string' && file.path.startsWith(prefix)
     ? file.path.slice(prefix.length) : '';
   const generatedName = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}-[A-Za-z0-9._-]{1,120}$/i.test(storedName);
   const legacyName = /^[A-Za-z0-9._-]{1,120}$/.test(storedName);
   requireCondition(generatedName || legacyName,
-    'Lokasi file handover tidak valid.', 400);
+    'Handover file path is invalid.', 400);
   const extension = name.toLowerCase().match(/\.[^.]+$/)?.[0];
   const supportedTypes = handoverFileTypes.get(extension);
   requireCondition(supportedTypes?.has(file.type),
-    'Format file handover tidak didukung.', 400);
+    'Handover file format is not supported.', 400);
   requireCondition(Number.isSafeInteger(file.size) && file.size > 0 && file.size <= 50 * 1024 * 1024,
-    'Ukuran file handover maksimal 50 MB.', 400);
+    'Handover files must be no larger than 50 MB.', 400);
   return {path: file.path, name, type: file.type, size: file.size};
 }
 
 function handoverLink(value, label) {
   if (value === undefined || value === null || value === '') return '';
   requireCondition(typeof value === 'string' && value.trim().length <= 2048,
-    `${label} tidak valid.`, 400);
+    `${label} is invalid.`, 400);
   const link = value.trim();
   requireCondition(URL.canParse(link) && new URL(link).protocol === 'https:',
-    `${label} harus menggunakan HTTPS.`, 400);
+    `${label} must use HTTPS.`, 400);
   return link;
 }
 
@@ -285,25 +285,25 @@ export function processDueTransitions(state, time = Date.now()) {
 export function applyAction(state, role, {action, ...body}, actorId = null) {
   const permitted = role === 'reviewer' ? action === 'resolve-dispute'
     : (role === 'client' ? clientActions : developerActions).has(action);
-  requireCondition(permitted, 'Aksi tidak tersedia untuk peran akun ini.', 403);
+  requireCondition(permitted, 'This action is not available for your account role.', 403);
   const {room} = state;
   if (action === 'propose') {
-    requireCondition(!room || room.proposal.status === 'DECLINED', 'Proposal sudah tersedia untuk proyek ini.');
+    requireCondition(!room || room.proposal.status === 'DECLINED', 'A proposal already exists for this project.');
     const {total, dpPercent} = body;
     requireCondition(Number.isInteger(total) && total >= 40000 && total <= 1000000000 &&
-      [25, 50].includes(dpPercent), 'Masukkan total Rp40.000–Rp1 miliar dan pilih DP 25% atau 50%.', 400);
+      [25, 50].includes(dpPercent), 'Enter a total between IDR 40,000 and IDR 1 billion, and choose a 25% or 50% DP.', 400);
     const dp = Math.ceil(total * dpPercent / 100);
     const proposal = {
-      name: text(body.name, 'Nama proyek', 120), description: text(body.description, 'Deskripsi'),
-      scope: text(body.scope, 'Ruang lingkup'), deliverables: text(body.deliverables, 'Deliverables'),
-      revisions: text(body.revisions, 'Ketentuan revisi'), duration: text(body.duration, 'Durasi', 120),
+      name: text(body.name, 'Project name', 120), description: text(body.description, 'Description'),
+      scope: text(body.scope, 'Scope'), deliverables: text(body.deliverables, 'Deliverables'),
+      revisions: text(body.revisions, 'Revision terms'), duration: text(body.duration, 'Duration', 120),
       total, dpPercent, dp, remaining: total - dp, status: 'PENDING'
     };
     state.room = {proposal, project: 'NOT_STARTED', escrow: 'AWAITING_DP', progress: []};
     return;
   }
 
-  requireCondition(room, 'Proposal belum dibuat.', 404);
+  requireCondition(room, 'The proposal has not been created.', 404);
   const isAgreement = stagedAgreement(room);
   if (isAgreement) ensureAgreementTimeline(room);
   const disputed = room.dispute?.status === 'NEEDS_REVIEW';
@@ -312,47 +312,48 @@ export function applyAction(state, role, {action, ...body}, actorId = null) {
   requireCondition((disputed ? action === 'resolve-dispute' : action !== 'resolve-dispute') &&
     (!['COMPLETED', 'CANCELLED'].includes(room.project) ||
       alreadyAutoAccepted),
-  'Proyek sudah ditutup atau sedang dalam dispute.');
+  'The project is closed or under dispute.');
   const accepted = room.proposal.status === 'ACCEPTED';
   const reviewing = room.project === 'AWAITING_CLIENT_APPROVAL' && !room.delivery?.approvedAt;
 
   switch (action) {
     case 'accept':
     case 'decline':
-      requireCondition(room.proposal.status === 'PENDING', 'Proposal sudah ditinjau.');
+      requireCondition(room.proposal.status === 'PENDING', 'The proposal has already been reviewed.');
       room.proposal.status = action === 'accept' ? 'ACCEPTED' : 'DECLINED';
       break;
     case 'progress':
-      requireCondition(['IN_PROGRESS', 'REVISION'].includes(room.project), 'Progress tersedia setelah DP terverifikasi.');
+      requireCondition(['IN_PROGRESS', 'REVISION'].includes(room.project), 'Progress is available after the DP is verified.');
       if (isAgreement) {
         requireCondition(room.project === 'IN_PROGRESS' && room.escrow === 'DP_HELD' &&
           state.payments?.some(payment => payment.kind === 'DP' && payment.status === 'PAID'),
-        'Progress tersedia setelah pembayaran DP berstatus paid dan agreement In progress.');
+        'Progress is available after the DP is paid and the agreement is in progress.');
         requireCondition(room.progressReview?.status !== 'PENDING',
-          'Progress sebelumnya masih menunggu review Client.');
+          'The previous progress update is still awaiting the Client’s review.');
         requireCondition(!room.timeline.progressSubmittedAt,
-          'Progress tahap ini sudah dikirim.');
+          'Progress for this stage has already been submitted.');
       }
-      requireCondition(room.progress.length < 200, 'Batas pembaruan progress tercapai.');
+      requireCondition(room.progress.length < 200,
+        'You have reached the maximum number of progress updates for this project.');
       {
         const submittedAt = now();
         let progress;
         if (body.video !== undefined) {
           requireCondition(isAgreement && uuidPattern.test(actorId || ''),
-            'Upload file hanya tersedia untuk agreement.', 400);
+            'File uploads are only available for agreements.', 400);
           const video = progressFile(body.video, room.proposal.agreementId, actorId, 'video', 50 * 1024 * 1024);
           const screenshots = body.screenshots || [];
           requireCondition(Array.isArray(screenshots) && screenshots.length <= 5,
-            'Maksimal 5 screenshot dapat diunggah.', 400);
+            'You can upload up to 5 screenshots.', 400);
           const scopeItems = room.proposal.scopeItems || [];
           const scope = body.scope;
           requireCondition(Array.isArray(scope) && scope.length > 0 &&
             scope.length <= scopeItems.length && new Set(scope).size === scope.length &&
             scope.every(item => typeof item === 'string' && scopeItems.includes(item)),
-          'Pilih setidaknya satu scope point yang ada di agreement.', 400);
+          'Select at least one scope point from the agreement.', 400);
           progress = {
             title: video.name,
-            notes: text(body.notes, 'Catatan progress', 500),
+            notes: text(body.notes, 'Progress notes', 500),
             scope,
             video,
             screenshots: screenshots.map(file =>
@@ -362,8 +363,8 @@ export function applyAction(state, role, {action, ...body}, actorId = null) {
           };
         } else {
           progress = {
-            title: text(body.title, 'Judul progress', 120),
-            notes: text(body.notes, 'Catatan progress'),
+            title: text(body.title, 'Progress title', 120),
+            notes: text(body.notes, 'Progress notes'),
             links: body.links ? deliveryLinks(body.links) : [],
             at: submittedAt
           };
@@ -385,35 +386,35 @@ export function applyAction(state, role, {action, ...body}, actorId = null) {
     case 'approve-progress':
       if (isAgreement && role === 'client' && room.progressReview?.status === 'AUTO_APPROVED') return;
       requireCondition(isAgreement && role === 'client' &&
-        room.progressReview?.status === 'PENDING', 'Progress belum menunggu persetujuan.');
-      requireCondition(approveProgress(state, now()), 'Progress tidak dapat disetujui.');
+        room.progressReview?.status === 'PENDING', 'Progress is not awaiting approval.');
+      requireCondition(approveProgress(state, now()), 'Progress could not be approved.');
       break;
     case 'request-progress-update':
       requireCondition(isAgreement && role === 'client' &&
-        room.progressReview?.status === 'PENDING', 'Progress belum menunggu review Client.');
+        room.progressReview?.status === 'PENDING',         "Progress is not awaiting the Client's review.");
       room.progressReview = {
         ...room.progressReview,
         status: 'UPDATE_REQUESTED',
-        requestReason: text(body.reason, 'Alasan permintaan update', 500),
+        requestReason: text(body.reason, 'Update request reason', 500),
         requestedAt: now()
       };
       room.timeline.progressSubmittedAt = null;
       room.project = 'IN_PROGRESS';
       break;
     case 'deliver':
-      requireCondition(['IN_PROGRESS', 'REVISION'].includes(room.project), 'Proyek belum siap untuk final delivery.');
+      requireCondition(['IN_PROGRESS', 'REVISION'].includes(room.project), 'The project is not ready for final delivery.');
       if (isAgreement) {
-        requireCondition(room.progressReview?.approvedAt, 'Progress harus disetujui sebelum final proof.');
+        requireCondition(room.progressReview?.approvedAt, 'Progress must be approved before submitting the final video.');
       }
       if (isAgreement && body.video !== undefined) {
         const video = progressFile(body.video, room.proposal.agreementId, actorId, 'video', 50 * 1024 * 1024);
-        requireCondition(video.path.split('/').at(-1).startsWith('final-'), 'Lokasi video final tidak valid.', 400);
+        requireCondition(video.path.split('/').at(-1).startsWith('final-'), 'The final video path is invalid.', 400);
         room.deliveredVideoPaths = [...new Set([
           ...(room.deliveredVideoPaths || []), room.delivery?.video?.path, video.path
         ].filter(Boolean))];
-        room.delivery = {links: [], video, notes: text(body.notes, 'Catatan pengiriman', 500), at: now()};
+        room.delivery = {links: [], video, notes: text(body.notes, 'Delivery notes', 500), at: now()};
       } else {
-        room.delivery = {links: deliveryLinks(body.links), notes: text(body.notes, 'Catatan pengiriman'), at: now()};
+        room.delivery = {links: deliveryLinks(body.links), notes: text(body.notes, 'Delivery notes'), at: now()};
       }
       room.timeline && (room.timeline.finalProofSharedAt = room.delivery.at);
       room.project = isAgreement ? 'AWAITING_REMAINING_PAYMENT' : 'AWAITING_CLIENT_APPROVAL';
@@ -421,7 +422,7 @@ export function applyAction(state, role, {action, ...body}, actorId = null) {
     case 'handover':
       requireCondition(isAgreement && role === 'developer' &&
         room.project === 'AWAITING_HANDOVER' && room.escrow === 'REMAINING_HELD',
-      'Handover tersedia setelah pembayaran sisa terverifikasi.');
+      'Handover is available after the remaining payment is verified.');
       {
         const scopeItems = room.proposal.scopeItems || [];
         const scope = body.scope;
@@ -429,25 +430,25 @@ export function applyAction(state, role, {action, ...body}, actorId = null) {
         requireCondition(scopeItems.length > 0 && Array.isArray(scope) && scope.length === scopeItems.length &&
           new Set(scope).size === scope.length &&
           scope.every(item => typeof item === 'string' && scopeItems.includes(item)),
-        'Tandai semua scope point agreement sebagai sudah diserahkan.', 400);
+        'Mark all agreement scope points as delivered.', 400);
         requireCondition(Array.isArray(files) && files.length > 0 && files.length <= 5,
-          'Unggah 1 sampai 5 file serah terima.', 400);
+          'Upload 1 to 5 handover files.', 400);
         const checkedFiles = files.map(file => handoverFile(file, room.proposal.agreementId, actorId));
         requireCondition(checkedFiles.reduce((sum, file) => sum + file.size, 0) <= 100 * 1024 * 1024,
-          'Total ukuran file serah terima maksimal 100 MB.', 400);
+          'The total size of handover files must not exceed 100 MB.', 400);
         const links = body.links ?? {};
         requireCondition(typeof links === 'object' && !Array.isArray(links),
-          'Tautan handover tidak valid.', 400);
+          'Handover links are invalid.', 400);
         const checkedLinks = {
-          website: handoverLink(links.website, 'Tautan website'),
-          repository: handoverLink(links.repository, 'Tautan repository')
+          website: handoverLink(links.website, 'Website link'),
+          repository: handoverLink(links.repository, 'Repository link')
         };
         const handedOverAt = now();
         room.handover = {
           status: 'AWAITING_CLIENT',
           at: handedOverAt,
           deadlineAt: new Date(Date.parse(handedOverAt) + 7 * DAY_MS).toISOString(),
-          notes: text(body.notes, 'Catatan serah terima', 500),
+          notes: text(body.notes, 'Handover notes', 500),
           files: checkedFiles,
           links: checkedLinks,
           scope
@@ -459,40 +460,40 @@ export function applyAction(state, role, {action, ...body}, actorId = null) {
     case 'accept-result':
       if (alreadyAutoAccepted) return;
       requireCondition(isAgreement && role === 'client' &&
-        room.handover?.status === 'AWAITING_CLIENT', 'Handover belum menunggu penerimaan Client.');
-      requireCondition(acceptResult(state, now()), 'Hasil proyek tidak dapat diterima.');
+        room.handover?.status === 'AWAITING_CLIENT', "Handover is not awaiting the Client's acceptance.");
+      requireCondition(acceptResult(state, now()), 'The project result could not be accepted.');
       break;
     case 'revision':
       if (isAgreement) {
         requireCondition(room.project === 'AWAITING_REMAINING_PAYMENT' && room.escrow === 'DP_RELEASED' &&
-          room.delivery && !room.delivery.approvedAt, 'Final video belum menunggu review Client.');
+          room.delivery && !room.delivery.approvedAt, "The final video is not awaiting the Client's review.");
         requireCondition(!state.payments.some(payment => payment.kind === 'REMAINING' && !terminal(payment.status)),
-          'Pelunasan masih aktif. Tunggu status pembayaran sebelum meminta revisi.');
+          'The remaining payment is still active. Wait for its status before requesting a revision.');
       } else {
-        requireCondition(reviewing, 'Final delivery sudah disetujui atau belum tersedia.');
+        requireCondition(reviewing, 'Final delivery is already approved or is unavailable.');
       }
       if (Number.isInteger(room.proposal.revisionCount)) {
         requireCondition((room.revisionsUsed || 0) < room.proposal.revisionCount,
-          'Jumlah revisi gratis sesuai proposal sudah habis.');
+          'The number of free revisions in the proposal has been used.');
       }
-      room.revision = {reason: text(body.reason, 'Alasan revisi', isAgreement ? 500 : 2000), at: now()};
+      room.revision = {reason: text(body.reason, 'Revision reason', isAgreement ? 500 : 2000), at: now()};
       room.revisionsUsed = (room.revisionsUsed || 0) + 1;
       room.project = 'REVISION';
       break;
     case 'verify-payout':
-      requireCondition(accepted && !room.demoPayoutVerified, 'Verifikasi tujuan payout belum tersedia.');
+      requireCondition(accepted && !room.demoPayoutVerified, 'Demo payout verification is not available.');
       room.demoPayoutVerified = true;
       break;
     case 'approve':
-      requireCondition(!isAgreement, 'Gunakan penerimaan handover untuk menyelesaikan agreement.');
-      requireCondition(reviewing, 'Final delivery sudah disetujui atau belum tersedia.');
-      requireCondition(room.escrow === 'FULL_PAYMENT_HELD', 'DP dan pelunasan harus terverifikasi.');
-      requireCondition(room.demoPayoutVerified, 'Developer harus memverifikasi tujuan payout demo.');
+      requireCondition(!isAgreement, 'Use handover acceptance to complete this agreement.');
+      requireCondition(reviewing, 'Final delivery is already approved or is unavailable.');
+      requireCondition(room.escrow === 'FULL_PAYMENT_HELD', 'The DP and remaining payment must be verified.');
+      requireCondition(room.demoPayoutVerified, 'The Developer must verify demo payout details.');
       room.delivery.approvedAt = now();
       startPayout(state, room.proposal.total, 'RELEASE_PENDING');
       break;
     case 'complete-payout':
-      requireCondition(room.escrow === 'RELEASE_PENDING' && room.payout?.status === 'PROCESSING', 'Payout belum diproses.');
+      requireCondition(room.escrow === 'RELEASE_PENDING' && room.payout?.status === 'PROCESSING', 'The payout is not being processed.');
       room.payout.status = 'COMPLETED';
       room.escrow = 'RELEASED';
       room.project = 'COMPLETED';
@@ -501,15 +502,15 @@ export function applyAction(state, role, {action, ...body}, actorId = null) {
     case 'cancel':
       requireCondition(accepted && room.project === 'NOT_STARTED' &&
         state.payments.every(payment => ['EXPIRED', 'CANCELLED'].includes(payment.status)),
-      'Pembatalan tersedia sebelum ada transaksi aktif.');
+      'Cancellation is available only when there are no active transactions.');
       room.project = 'CANCELLED';
       break;
     case 'dispute':
-      requireCondition(accepted && !room.dispute, 'Dispute tersedia setelah proposal diterima dan hanya bisa diajukan sekali.');
+      requireCondition(accepted && !room.dispute, 'A problem can be reported after the proposal is accepted, once per project.');
       if (isAgreement) {
         requireCondition(role === 'client' && room.escrow !== 'AWAITING_DP' &&
           !['COMPLETED', 'CANCELLED', 'DISPUTED', 'DISPUTE_RESOLVED'].includes(room.project),
-        'Masalah dapat dilaporkan Client setelah DP terverifikasi dan sebelum proyek selesai.');
+        'The Client can report a problem after the DP is verified and before the project is completed.');
       }
       {
         const reportedAt = now();
@@ -517,7 +518,7 @@ export function applyAction(state, role, {action, ...body}, actorId = null) {
         room.dispute = {
           status: 'NEEDS_REVIEW',
           openedBy: role,
-          reason: text(body.reason, 'Alasan dispute'),
+          reason: text(body.reason, 'Problem report details'),
           at: reportedAt
         };
       }
@@ -527,7 +528,7 @@ export function applyAction(state, role, {action, ...body}, actorId = null) {
       resolveDispute(state, body);
       break;
     default:
-      requireCondition(false, 'Aksi tidak dikenali.', 400);
+      requireCondition(false, 'Unknown action.', 400);
   }
 }
 
@@ -539,8 +540,8 @@ function startPayout(state, amount, entry) {
 
 function resolveDispute(state, {outcome, partialRefund, decision}) {
   const {room, payments} = state;
-  requireCondition(payments.every(payment => terminal(payment.status)), 'Selesaikan transaksi aktif sebelum review.');
-  requireCondition(['RELEASE_TO_DEVELOPER', 'PARTIAL_REFUND', 'FULL_REFUND'].includes(outcome), 'Hasil review tidak valid.', 400);
+  requireCondition(payments.every(payment => terminal(payment.status)), 'Resolve active transactions before reviewing this dispute.');
+  requireCondition(['RELEASE_TO_DEVELOPER', 'PARTIAL_REFUND', 'FULL_REFUND'].includes(outcome), 'The review outcome is invalid.', 400);
   const paid = payments.filter(payment => payment.status === 'PAID').reduce((sum, payment) => sum + payment.amount, 0);
   if (stagedAgreement(room)) {
     const released = (room.releases || []).reduce((sum, item) => sum + item.amount, 0);
@@ -551,12 +552,12 @@ function resolveDispute(state, {outcome, partialRefund, decision}) {
     const refund = outcome === 'FULL_REFUND' ? held : outcome === 'PARTIAL_REFUND' ? partialRefund : 0;
     requireCondition(Number.isInteger(refund) && refund >= 0 && refund <= held &&
       (outcome !== 'PARTIAL_REFUND' || (refund > 0 && refund < held)),
-    'Nominal refund simulasi tidak valid.', 400);
+    'The simulated refund amount is invalid.', 400);
     requireCondition(outcome !== 'RELEASE_TO_DEVELOPER' || held > 0,
-      'Belum ada pembayaran yang dapat dicairkan.', 409);
+      'There are no payments available to release.', 409);
     const net = held - refund;
     room.dispute = {...room.dispute, status: 'RESOLVED', outcome, refund, net,
-      decision: text(decision, 'Alasan keputusan'), resolvedAt: now()};
+      decision: text(decision, 'Decision rationale'), resolvedAt: now()};
     room.timeline.problemResolvedAt = room.dispute.resolvedAt;
     if (refund) record(state, outcome, refund);
     if (net) {
@@ -573,12 +574,12 @@ function resolveDispute(state, {outcome, partialRefund, decision}) {
   }
   const refund = outcome === 'FULL_REFUND' ? paid : outcome === 'PARTIAL_REFUND' ? partialRefund : 0;
   requireCondition(Number.isInteger(refund) && refund >= 0 && refund <= paid &&
-    (outcome !== 'PARTIAL_REFUND' || (refund > 0 && refund < paid)), 'Nominal refund simulasi tidak valid.', 400);
-  requireCondition(outcome !== 'RELEASE_TO_DEVELOPER' || paid > 0, 'Belum ada pembayaran yang dapat dicairkan.');
+    (outcome !== 'PARTIAL_REFUND' || (refund > 0 && refund < paid)), 'The simulated refund amount is invalid.', 400);
+  requireCondition(outcome !== 'RELEASE_TO_DEVELOPER' || paid > 0, 'There are no payments available to release.');
   const net = paid - refund;
-  requireCondition(!net || room.demoPayoutVerified, 'Tujuan payout demo belum diverifikasi.');
+  requireCondition(!net || room.demoPayoutVerified, 'Demo payout details have not been verified.');
   room.dispute = {...room.dispute, status: 'RESOLVED', outcome, refund, net,
-    decision: text(decision, 'Alasan keputusan'), resolvedAt: now()};
+    decision: text(decision, 'Decision rationale'), resolvedAt: now()};
   if (refund) record(state, outcome, refund);
   if (net) {
     startPayout(state, net, 'DISPUTE_RELEASE_PENDING');
@@ -591,20 +592,20 @@ function resolveDispute(state, {outcome, partialRefund, decision}) {
 }
 
 export function checkoutOrder(state, role, kind, makeId = () => `devmatch-${crypto.randomUUID()}`) {
-  requireCondition(role === 'client', 'Pembayaran tersedia untuk Client.', 403);
-  requireCondition(['DP', 'REMAINING'].includes(kind), 'Jenis pembayaran tidak valid.', 400);
+  requireCondition(role === 'client', 'Only the Client can make project payments.', 403);
+  requireCondition(['DP', 'REMAINING'].includes(kind), 'The payment type is not valid.', 400);
   const {room, payments} = state;
   requireCondition(room?.proposal.status === 'ACCEPTED' && !room.dispute &&
-    !['CANCELLED', 'COMPLETED'].includes(room.project), 'Proposal belum siap untuk pembayaran.');
-  const existing = payments.find(payment => payment.kind === kind && !['EXPIRED', 'CANCELLED'].includes(payment.status));
-  requireCondition(existing?.status !== 'PAID', 'Pembayaran sudah terverifikasi.');
+    !['CANCELLED', 'COMPLETED'].includes(room.project),     'The proposal is not ready for payment.');
+  const existing = payments.find(payment => payment.kind === kind && !terminal(payment.status));
+  requireCondition(existing?.status !== 'PAID', 'This payment has already been verified.');
   const canPayRemaining = stagedAgreement(room)
     ? room.escrow === 'DP_RELEASED' && room.progressReview?.approvedAt && room.delivery?.at &&
       room.project === 'AWAITING_REMAINING_PAYMENT'
     : room.escrow === 'DP_HELD';
-  requireCondition(kind === 'DP' || canPayRemaining, 'DP dan final proof harus tersedia sebelum pelunasan.');
+  requireCondition(kind === 'DP' || canPayRemaining, 'The DP and final video must be approved before final payment.');
   if (existing) return {order: existing};
-  requireCondition(payments.length < 100, 'Batas percobaan pembayaran untuk proyek ini tercapai.');
+  requireCondition(payments.length < 100, 'The payment attempt limit for this project has been reached.');
   const order = {order_id: makeId(), kind, amount: kind === 'DP' ? room.proposal.dp : room.proposal.remaining, status: 'PENDING'};
   payments.push(order);
   return {order, newOrderId: order.order_id};
@@ -626,9 +627,9 @@ function gatewayState({transaction_status, fraud_status}) {
 
 export function reconcile(state, orderId, verified, event, time = Date.now()) {
   const order = state.payments.find(payment => payment.order_id === orderId);
-  requireCondition(order, 'Order ID tidak ditemukan.', 404);
+  requireCondition(order, 'Order ID was not found.', 404);
   if (!verified) {
-    requireCondition(!event, 'Status transaksi belum tersedia di Midtrans.', 502);
+    requireCondition(!event, 'The transaction status is not available in Midtrans.', 502);
     // Orders created before the 10-minute limit still use their original 24-hour session.
     const expiresAt = order.snapExpiresAt ?? (order.snapCreatedAt ? order.snapCreatedAt + 24 * 3_600_000 : Infinity);
     if (order.status === 'PENDING' && expiresAt <= time) {
@@ -637,9 +638,9 @@ export function reconcile(state, orderId, verified, event, time = Date.now()) {
     return;
   }
   requireCondition(verified.order_id === orderId && matchingAmount(verified.gross_amount, order.amount) &&
-    (!verified.currency || verified.currency === 'IDR'), 'Detail transaksi Midtrans tidak cocok.', 422);
+    (!verified.currency || verified.currency === 'IDR'), 'The Midtrans transaction details do not match.', 422);
   if (event) {
-    requireCondition(matchingAmount(event.gross_amount, order.amount), 'Nominal webhook tidak cocok.', 422);
+    requireCondition(matchingAmount(event.gross_amount, order.amount), 'The webhook payment amount does not match.', 422);
     const key = JSON.stringify([orderId, verified.transaction_id, verified.transaction_status, verified.status_code, verified.fraud_status]);
     if (!state.events.some(item => item.key === key)) state.events.push({key, at: now()});
   }

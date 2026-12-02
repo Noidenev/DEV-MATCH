@@ -24,7 +24,8 @@
   const ratingForm = document.getElementById('agreementRatingForm');
   const ratingTitle = document.getElementById('agreementRatingTitle');
   const ratingSubtitle = document.getElementById('agreementRatingSubtitle');
-  const ratingCriteria = document.getElementById('agreementRatingCriteria');
+  const ratingStarsContainer = document.getElementById('agreementRatingStars');
+  const ratingSelection = document.getElementById('agreementRatingSelection');
   const ratingCount = document.getElementById('agreementRatingCount');
   const ratingError = document.getElementById('agreementRatingError');
   const checkoutProject = document.getElementById('roomPaymentCheckoutProject');
@@ -62,18 +63,17 @@
   let handoverSelectedFiles = [];
   let packingHandoverFolder = false;
   let reviews = [];
-  let returnedRoom;
   const loading = new Map();
   let agreementRealtimeChannel = null;
   let agreementRealtimeClient = null;
   let agreementRealtimeGeneration = 0;
   let agreementRefreshQueued = false;
   let checkoutKind = 'DP';
-  let dpStatusTimer = null;
-  let dpStatusPayment = null;
-  let dpStatusRefreshPromise = null;
+  let checkoutPollTimer = null;
+  let activeCheckoutOrderId = null;
+  const checkoutPolls = new Map();
   const rupiah = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
-  const formatTime = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+  const formatTime = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' });
   const formatDate = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' });
   const progressReviewClock = new Intl.DateTimeFormat('en-US', {hour: 'numeric', minute: '2-digit'});
   const progressReviewDate = new Intl.DateTimeFormat('en-US', {
@@ -181,37 +181,24 @@
     return zip;
   }
   const labels = {
-    PENDING: 'Menunggu', ACCEPTED: 'Diterima', DECLINED: 'Ditolak', NOT_STARTED: 'Belum dimulai',
-    IN_PROGRESS: 'Sedang dikerjakan', AWAITING_CLIENT_APPROVAL: 'Menunggu persetujuan Client',
-    AWAITING_PROGRESS_REVIEW: 'Menunggu review progress',
-    AWAITING_REMAINING_PAYMENT: 'Menunggu pelunasan',
-    AWAITING_HANDOVER: 'Menunggu serah terima Developer',
-    AWAITING_RESULT_ACCEPTANCE: 'Menunggu penerimaan hasil',
-    REVISION: 'Dalam revisi', COMPLETED: 'Selesai', DISPUTED: 'Dalam dispute', CANCELLED: 'Dibatalkan',
-    AWAITING_DP: 'Menunggu DP', DP_HELD: 'DP terverifikasi dan ditahan secara virtual',
-    DP_RELEASED: 'DP dilepas sesuai tahap',
-    REMAINING_HELD: 'Pelunasan ditahan secara virtual',
-    FULL_PAYMENT_HELD: 'Pelunasan terverifikasi dan ditahan secara virtual',
-    RELEASE_PENDING: 'Pencairan simulasi sedang diproses', RELEASED: 'Payout simulasi selesai',
-    PROCESSING: 'Sedang diproses', PAID: 'Terverifikasi', FAILED: 'Gagal', EXPIRED: 'Kedaluwarsa',
-    REFUNDED: 'Dana virtual dikembalikan', FULL_REFUND: 'Refund simulasi penuh',
-    PARTIAL_REFUND: 'Refund simulasi sebagian', RELEASE_TO_DEVELOPER: 'Pencairan ke Developer',
-    DISPUTE_RESOLVED: 'Dispute selesai', DISPUTE_RELEASE_PENDING: 'Payout hasil review sedang diproses'
+    PENDING: 'Pending', ACCEPTED: 'Accepted', DECLINED: 'Declined', NOT_STARTED: 'Not started',
+    IN_PROGRESS: 'In progress', AWAITING_CLIENT_APPROVAL: 'Awaiting client approval',
+    AWAITING_PROGRESS_REVIEW: 'Awaiting progress review',
+    AWAITING_REMAINING_PAYMENT: 'Awaiting remaining payment',
+    AWAITING_HANDOVER: 'Awaiting developer handover',
+    AWAITING_RESULT_ACCEPTANCE: 'Awaiting result acceptance',
+    REVISION: 'In revision', COMPLETED: 'Completed', DISPUTED: 'Disputed', CANCELLED: 'Cancelled',
+    AWAITING_DP: 'Awaiting DP', DP_HELD: 'DP held in virtual escrow',
+    DP_RELEASED: 'DP released at the progress stage',
+    REMAINING_HELD: 'Remaining payment held in virtual escrow',
+    FULL_PAYMENT_HELD: 'Full payment held in virtual escrow',
+    RELEASE_PENDING: 'Simulated payout processing', RELEASED: 'Simulated payout completed',
+    PROCESSING: 'Processing', PAID: 'Paid', FAILED: 'Failed', EXPIRED: 'Expired',
+    REFUNDED: 'Virtual funds refunded', FULL_REFUND: 'Simulated full refund',
+    PARTIAL_REFUND: 'Simulated partial refund', RELEASE_TO_DEVELOPER: 'Release to developer',
+    DISPUTE_RESOLVED: 'Dispute resolved', DISPUTE_RELEASE_PENDING: 'Dispute payout processing'
   };
-  const roleLabels = { client: 'Client', developer: 'Developer', reviewer: 'Reviewer dispute' };
-  const ratingCriteriaByRole = {
-    client: [
-      ['qualityOfWork', 'Quality of work'],
-      ['communication', 'Communication'],
-      ['meetingDeadline', 'Meeting the deadline']
-    ],
-    developer: [
-      ['clarityOfBrief', 'Clarity of the brief'],
-      ['responsiveness', 'Responsiveness'],
-      ['respectingScope', 'Respecting the agreed scope']
-    ]
-  };
-
+  const roleLabels = {client: 'Client', developer: 'Developer', reviewer: 'Dispute reviewer'};
   const button = (action, label, primary = false, disabled = false) =>
     `<button type="button" data-action="${action}" ${primary ? 'data-primary' : ''} ${disabled ? 'disabled' : ''}>${label}</button>`;
   const field = (name, label, multiline = false, required = true, value = '') =>
@@ -453,12 +440,10 @@
     checkoutAmount.textContent = rupiah.format(kind === 'DP' ? dp : Math.max(0, total - dp));
     const environment = window.DEVMATCH_PUBLIC_CONFIG?.midtransEnvironment || 'sandbox';
     const isSandbox = environment === 'sandbox';
-    const embeddedCheckoutAvailable = kind === 'DP' && window.DEVMATCH_PUBLIC_CONFIG?.midtransPaymentsEnabled === true;
-    const checkoutDuration = embeddedCheckoutAvailable ? '48 hours' : '10 minutes';
     checkoutMode.textContent = isSandbox ? 'Test mode' : 'Live mode';
     checkoutNote.textContent = isSandbox
-      ? `Demo only. No real money is charged. The checkout is valid for ${checkoutDuration}.`
-      : `The checkout is valid for ${checkoutDuration}.`;
+      ? 'Demo only. No real money is charged. Checkout expires in 10 minutes and you can retry.'
+      : 'Checkout expires in 10 minutes and you can retry.';
     demoGuide.hidden = !isSandbox;
     setCheckoutError();
     snapEmbed.replaceChildren();
@@ -480,21 +465,21 @@
       ? 'app.sandbox.midtrans.com'
       : 'app.midtrans.com';
     if (!clientKey || !['sandbox', 'production'].includes(environment)) {
-      return Promise.reject(new Error('Midtrans Client Key belum dikonfigurasi untuk environment ini.'));
+      return Promise.reject(new Error('The Midtrans Client Key is not configured for this environment.'));
     }
     const clientKeyPattern = environment === 'sandbox' ? /^(?:SB-)?Mid-client-[\w-]+$/ : /^Mid-client-[\w-]+$/;
     if (!clientKeyPattern.test(clientKey)) {
-      return Promise.reject(new Error('Format Midtrans Client Key tidak valid.'));
+      return Promise.reject(new Error('The Midtrans Client Key format is not valid.'));
     }
 
     let url;
     try {
       url = new URL(snapJsUrl);
     } catch {
-      return Promise.reject(new Error('Alamat Snap JavaScript tidak valid.'));
+      return Promise.reject(new Error('The Snap JavaScript URL is not valid.'));
     }
     if (url.protocol !== 'https:' || url.hostname !== allowedHost || url.pathname !== '/snap/snap.js') {
-      return Promise.reject(new Error('Alamat Snap JavaScript tidak cocok dengan environment.'));
+      return Promise.reject(new Error('The Snap JavaScript URL does not match the payment environment.'));
     }
     if (window.snap?.embed) return Promise.resolve(window.snap);
     if (snapScriptPromise) return snapScriptPromise;
@@ -506,36 +491,14 @@
       script.async = true;
       script.onload = () => window.snap?.embed
         ? resolve(window.snap)
-        : reject(new Error('Snap tidak menyediakan fungsi embed.'));
-      script.onerror = () => reject(new Error('Snap gagal dimuat. Periksa koneksi dan CSP.'));
+        : reject(new Error('Midtrans Snap did not provide the embedded checkout.'));
+      script.onerror = () => reject(new Error('Midtrans Snap could not be loaded. Check your connection and CSP.'));
       document.head.append(script);
     }).catch(cause => {
       snapScriptPromise = null;
       throw cause;
     });
     return snapScriptPromise;
-  }
-
-  async function invokePayments(body) {
-    const {data, error: failure} = await window.devMatchBackend.client.functions.invoke('payments', {body});
-    if (failure) {
-      const response = failure.context;
-      const details = await response?.clone?.().json().catch(() => null);
-      const cause = new Error(details?.error || 'Layanan pembayaran belum tersedia.');
-      cause.status = response?.status;
-      throw cause;
-    }
-    if (!data || !Object.hasOwn(data, 'data')) {
-      throw new Error('Respons layanan pembayaran tidak valid.');
-    }
-    return data.data;
-  }
-
-  function stopDpStatusPolling() {
-    if (dpStatusTimer !== null) window.clearInterval(dpStatusTimer);
-    dpStatusTimer = null;
-    dpStatusPayment = null;
-    dpStatusRefreshPromise = null;
   }
 
   function setSnapStatus(message, isError = false) {
@@ -546,124 +509,107 @@
     snapStatus.hidden = !message;
   }
 
-  function showDpStatusError(message) {
-    if (checkoutDialog.open && !snapStep.hidden) setSnapStatus(message, true);
-    else if (dialog.open) setError(message);
-  }
-
-  async function refreshDpStatus(payment) {
-    if (dpStatusRefreshPromise) return dpStatusRefreshPromise;
-    const request = invokePayments({
-      action: 'refresh-status',
-      paymentId: payment.paymentId,
-      orderId: payment.orderId
-    });
-    dpStatusRefreshPromise = request;
+  async function refreshCheckoutPayment(payment) {
+    if (payment.refreshing || !checkoutPolls.has(payment.orderId)) return;
+    payment.refreshing = true;
     try {
-      const result = await request;
-      if (result?.paymentId !== payment.paymentId ||
-          !['pending', 'paid', 'expired', 'failed', 'cancelled'].includes(result.status)) {
-        throw new Error('Status pembayaran dari server tidak valid.');
+      const state = await request(payment.key, 'refresh');
+      const order = state.payments?.findLast(item => item.order_id === payment.orderId);
+      if (!order || order.kind !== payment.kind ||
+          !['PENDING', 'PROCESSING', 'PAID', 'EXPIRED', 'FAILED', 'CANCELLED'].includes(order.status)) {
+        throw new Error('The payment service returned an invalid status.');
       }
-      if (dpStatusPayment?.paymentId !== payment.paymentId) return result.status;
-      if (result.status === 'pending') {
-        setSnapStatus('Payment is pending. We will keep checking securely.');
-        return result.status;
+      const previousStatus = payment.status;
+      payment.status = order.status;
+      if (payment.key === roomKey) {
+        snapshot = state;
+        if (dialog.open) render();
+      }
+      if (previousStatus !== order.status) {
+        window.dispatchEvent(new CustomEvent('devmatch:dp-payment-status', {
+          detail: {agreementId: payment.agreementId}
+        }));
+      }
+      if (['PENDING', 'PROCESSING'].includes(order.status)) {
+        if (checkoutDialog.open && activeCheckoutOrderId === payment.orderId) {
+          setSnapStatus('Payment is pending. We will keep checking securely.');
+        }
+        return;
       }
 
-      stopDpStatusPolling();
+      checkoutPolls.delete(payment.orderId);
       const messages = {
-        paid: 'DP received. Updating the project status…',
-        expired: 'This DP payment expired.',
-        failed: 'The bank declined this payment.',
-        cancelled: 'This payment was cancelled.'
+        PAID: payment.kind === 'DP' ? 'DP received. Updating the project status…'
+          : 'Remaining payment received. Updating the project status…',
+        EXPIRED: 'This checkout expired. You can retry the payment.',
+        FAILED: 'The payment failed. You can retry the payment.',
+        CANCELLED: 'This payment was cancelled. You can retry the payment.'
       };
-      if (checkoutDialog.open && !snapStep.hidden) {
-        setSnapStatus(messages[result.status] || 'Payment status updated.');
-      } else if (result.status !== 'paid' && dialog.open) {
-        setError(messages[result.status] || 'Payment status updated.');
+      if (checkoutDialog.open && activeCheckoutOrderId === payment.orderId) {
+        setSnapStatus(messages[order.status] || 'Payment status updated.');
+        if (order.status === 'PAID') checkoutDialog.close();
       }
-      if (result.status === 'paid' && checkoutDialog.open) checkoutDialog.close();
-      refreshAgreementRoom(roomKey);
-      window.dispatchEvent(new CustomEvent('devmatch:dp-payment-status', {
-        detail: {agreementId: payment.agreementId}
-      }));
-      return result.status;
+      return state;
     } catch (cause) {
-      console.error('Unable to refresh the DP payment status.', cause);
-      if (dpStatusPayment?.paymentId === payment.paymentId) {
-        showDpStatusError(
-          'We could not verify the payment yet. This page will retry; do not pay again while it is checking.'
-        );
+      console.error('Unable to verify the payment status.', cause);
+      if (checkoutDialog.open && activeCheckoutOrderId === payment.orderId) {
+        setSnapStatus(cause.message || 'We could not verify the payment yet. The page will keep checking.', true);
+      } else if (payment.key === roomKey && dialog.open) {
+        setError(cause.message || 'We could not verify the payment yet. The page will keep checking.');
       }
-      return null;
     } finally {
-      if (dpStatusRefreshPromise === request) dpStatusRefreshPromise = null;
+      payment.refreshing = false;
+      if (!checkoutPolls.size && checkoutPollTimer !== null) {
+        window.clearInterval(checkoutPollTimer);
+        checkoutPollTimer = null;
+      }
     }
   }
 
-  function startDpStatusPolling(payment) {
-    stopDpStatusPolling();
-    dpStatusPayment = payment;
-    setSnapStatus('Checking payment status with Midtrans…');
-    void refreshDpStatus(payment);
-    dpStatusTimer = window.setInterval(() => {
-      if (!dpStatusPayment ||
-          (!checkoutDialog.open && !(dialog.open && isAgreementContext()))) {
-        stopDpStatusPolling();
-        return;
-      }
-      if (document.visibilityState === 'visible' && !dpStatusRefreshPromise) {
-        void refreshDpStatus(dpStatusPayment);
-      }
-    }, 5000);
+  function startCheckoutPolling(payment, {active = false} = {}) {
+    if (checkoutPolls.has(payment.orderId)) {
+      if (active) activeCheckoutOrderId = payment.orderId;
+      return checkoutPolls.get(payment.orderId);
+    }
+    checkoutPolls.set(payment.orderId, {...payment, status: null, refreshing: false});
+    if (active) {
+      activeCheckoutOrderId = payment.orderId;
+      setSnapStatus('Checking payment status with Midtrans…');
+    }
+    void refreshCheckoutPayment(checkoutPolls.get(payment.orderId));
+    if (checkoutPollTimer === null) {
+      checkoutPollTimer = window.setInterval(() => {
+        if (document.visibilityState !== 'visible') return;
+        checkoutPolls.forEach(paymentState => void refreshCheckoutPayment(paymentState));
+      }, 5000);
+    }
+    return checkoutPolls.get(payment.orderId);
+  }
+
+  function trackPendingCheckoutPayments(key, state) {
+    const agreementId = state.room?.proposal?.agreementId || null;
+    for (const payment of state.payments || []) {
+      if (!['PENDING', 'PROCESSING'].includes(payment.status) ||
+          typeof payment.order_id !== 'string' || checkoutPolls.has(payment.order_id)) continue;
+      startCheckoutPolling({
+        key,
+        agreementId,
+        orderId: payment.order_id,
+        kind: payment.kind
+      });
+    }
   }
 
   window.addEventListener('focus', () => {
-    if (dpStatusPayment && document.visibilityState === 'visible' && !dpStatusRefreshPromise) {
-      void refreshDpStatus(dpStatusPayment);
+    if (document.visibilityState === 'visible') {
+      checkoutPolls.forEach(payment => void refreshCheckoutPayment(payment));
     }
   });
   document.addEventListener('visibilitychange', () => {
-    if (dpStatusPayment && document.visibilityState === 'visible' && !dpStatusRefreshPromise) {
-      void refreshDpStatus(dpStatusPayment);
+    if (document.visibilityState === 'visible') {
+      checkoutPolls.forEach(payment => void refreshCheckoutPayment(payment));
     }
   });
-
-  async function createDpCheckout(agreementId) {
-    const snap = await loadSnap();
-    const created = await invokePayments({action: 'create-dp-transaction', agreementId});
-    if (!created?.paymentId || !created?.orderId || !created?.snapToken) {
-      throw new Error('Respons transaksi pembayaran tidak valid.');
-    }
-    const statusPayment = {
-      paymentId: created.paymentId,
-      orderId: created.orderId,
-      agreementId
-    };
-    checkoutSummary.hidden = true;
-    checkoutActions.hidden = true;
-    snapStep.hidden = false;
-    snapEmbed.replaceChildren();
-    setSnapStatus('Checking payment status with Midtrans…');
-    startDpStatusPolling(statusPayment);
-    try {
-      await snap.embed(created.snapToken, {
-        embedId: 'roomPaymentSnapEmbed',
-        onSuccess: () => { void refreshDpStatus(statusPayment); },
-        onPending: () => { void refreshDpStatus(statusPayment); },
-        onError: () => { void refreshDpStatus(statusPayment); },
-        onClose: () => { void refreshDpStatus(statusPayment); }
-      });
-    } catch (cause) {
-      stopDpStatusPolling();
-      snapEmbed.replaceChildren();
-      snapStep.hidden = true;
-      checkoutSummary.hidden = false;
-      checkoutActions.hidden = false;
-      throw cause;
-    }
-  }
 
   function isAgreementContext() {
     if (!roomKey) return false;
@@ -683,10 +629,10 @@
 
   function paymentStep(kind, label, amount, payments, checkoutConfigured) {
     const latest = payments.findLast(payment => payment.kind === kind);
-    const paymentLabel = latest ? labels[latest.status] : 'Belum dibayar';
+    const paymentLabel = latest ? labels[latest.status] : 'Not paid';
     const canPay = latest?.status !== 'PAID';
-    const actionLabel = latest?.status === 'EXPIRED' ? `Bayar ulang ${label}`
-      : latest && latest.status !== 'CANCELLED' ? 'Buka Snap' : `Bayar ${label}`;
+    const actionLabel = latest?.status === 'EXPIRED' ? `Retry ${label}`
+      : latest && latest.status !== 'CANCELLED' ? 'Open Snap' : `Pay ${label}`;
     return `<dt>${label}</dt><dd>${rupiah.format(amount)} · ${paymentLabel}
       ${canPay ? `<div class="payment-actions">${button(kind, actionLabel, true, !checkoutConfigured)}</div>` : ''}
     </dd>`;
@@ -744,12 +690,22 @@
       !['COMPLETED', 'CANCELLED', 'DISPUTED', 'DISPUTE_RESOLVED'].includes(room.project) && !dispute;
     const ratingState = room.ratingState || {};
     const canRate = ['client', 'developer'].includes(role) && ratingState.canReview === true;
+    const windowClosed = ratingState.windowClosed === true ||
+      (ratingState.closesAt && Date.parse(ratingState.closesAt) <= Date.now());
+    const clientName = room.clientName || agreementClientName || 'Client';
+    const developerName = room.developerName || room.developer?.displayName || 'Developer';
+    const ownName = role === 'client' ? clientName : developerName;
+    const counterpartName = role === 'client' ? developerName : clientName;
+    const clientRating = role === 'client' ? ratingState.ownRating : ratingState.counterpartRating;
+    const developerRating = role === 'developer' ? ratingState.ownRating : ratingState.counterpartRating;
     const handoverDeadline = handover?.status === 'AWAITING_CLIENT' ? dateLabel(handover.deadlineAt) : '';
     const submittedProgress = Boolean(timeline.progressSubmittedAt);
     const progressDone = Boolean(timeline.progressApprovedAt);
     const progressUpdateRequested = progressReview?.status === 'UPDATE_REQUESTED';
     const handoverDone = Boolean(timeline.resultAcceptedAt);
-    const ratingsDone = ratingState.hasSubmitted === true && ratingState.counterpartSubmitted === true;
+    const ratingsDone = ratingState.hasSubmitted === true &&
+      ratingState.counterpartSubmitted === true &&
+      ratingState.published === true && ratingState.counterpartPublished === true;
     const agreementDate = dateLabel(timeline.agreementCreatedAt);
     const timelineStep = (index, label, at, description, status, amount = '', actionHtml = '', completed = Boolean(at)) => {
       const done = Boolean(completed);
@@ -849,20 +805,37 @@
         </div>`
       : '';
     const ratingDescription = ratingsDone
-      ? 'Both reviews are published and visible on your profiles.'
+      ? 'Project completed. Both reviews are published on the profiles.'
       : ratingState.hasSubmitted
-        ? `Your review is submitted. The other participant can review until ${dateLabel(ratingState.closesAt)}.`
+        ? `Your rating: ${ratingStarsDisplay(ratingState.ownRating)}`
         : ratingState.counterpartSubmitted
-          ? `The other participant has submitted a review. Submit yours by ${dateLabel(ratingState.closesAt)}.`
-          : ratingState.closesAt
-            ? `Review this completed and paid agreement by ${dateLabel(ratingState.closesAt)}.`
-            : 'Reviews are available for completed and paid agreements.';
-    const ratingAction = canRate
-      ? `<div class="agreement-step-actions">${button('rate', 'Rate now', true)}</div>`
+          ? ratingState.counterpartPublished
+            ? `The 14-day review window has closed. ${safe(counterpartName)} rated you.`
+            : `${safe(counterpartName)} has submitted a review. Submit yours to publish both reviews.`
+          : windowClosed
+            ? 'The 14-day review window has closed.'
+            : 'Rate your experience working together.';
+    const ratingAction = ratingsDone
+      ? `<div class="agreement-rating-results">
+          <p>${safe(clientName)} rated ${safe(developerName)} · ${ratingStarsDisplay(clientRating)}</p>
+          <p>${safe(developerName)} rated ${safe(clientName)} · ${ratingStarsDisplay(developerRating)}</p>
+        </div>
+        <div class="agreement-step-actions">${button('rate', 'Project completed', false, true)}</div>`
       : ratingState.hasSubmitted
-        ? `<p class="agreement-inline-note">${ratingState.published
-          ? 'Your review is published.'
-          : 'Your review is submitted and cannot be edited.'}</p>` : '';
+        ? `<div class="agreement-step-actions">
+            <p class="agreement-inline-note">${ratingState.published
+              ? 'Your review is published.'
+              : `Published when ${safe(counterpartName)} rates too, or after the 14-day window.`}</p>
+            ${button('rate', 'Rating submitted', false, true)}
+          </div>`
+        : canRate
+          ? `<div class="agreement-step-actions">${button('rate', 'Rate', true)}</div>`
+          : ratingState.counterpartSubmitted && ratingState.counterpartPublished
+            ? `<div class="agreement-rating-results">
+                <p>${safe(counterpartName)} rated ${safe(ownName)} · ${ratingStarsDisplay(ratingState.counterpartRating)}</p>
+                <p class="agreement-inline-note">The review window has closed. No rating was submitted from your side.</p>
+              </div>`
+            : '';
     const timelineHtml = [
       timelineStep(1, 'Agreement created', timeline.agreementCreatedAt,
         'Both of you accepted the proposal.', 'Upcoming', '',
@@ -884,11 +857,12 @@
         timeline.resultAcceptedAt ? 'Upcoming' : handover?.status === 'AWAITING_CLIENT'
           ? (client ? 'Waiting for you' : 'Waiting for client') : 'Upcoming', '',
         `${handoverDetails}${handoverAction}`),
-      timelineStep(7, 'Rating', ratingState.submittedAt || '',
+      timelineStep(7, 'Rating', ratingState.submittedAt || (windowClosed ? ratingState.closesAt : ''),
         ratingDescription, ratingsDone ? 'Done' : canRate
           ? (ratingState.counterpartSubmitted ? 'Waiting for you' : 'Waiting for review')
-          : ratingState.hasSubmitted ? 'Waiting for other rating' : 'Upcoming', '', ratingAction,
-        ratingsDone)
+          : ratingState.hasSubmitted ? 'Waiting for other rating'
+            : windowClosed ? 'Window closed' : 'Upcoming', '', ratingAction,
+        ratingsDone || windowClosed)
     ].join('');
     const problemSection = dispute
       ? `<section class="agreement-summary-card agreement-problem" aria-live="polite">
@@ -959,54 +933,48 @@
     return `<div class="agreement-rating-stars" data-rating-group="${safe(name)}" role="radiogroup" aria-label="${safe(label)}">
       ${[1, 2, 3, 4, 5].map(value => `
         <label>
-          <input type="radio" name="${safe(name)}" value="${value}" aria-label="${value} out of 5" required>
-          <span aria-hidden="true">★</span>
+          <input type="radio" name="${safe(name)}" value="${value}" aria-label="${value} out of 5">
+          <span aria-hidden="true">☆</span>
         </label>`).join('')}
     </div>`;
+  }
+
+  function ratingStarsDisplay(value) {
+    const rating = Number(value);
+    if (!Number.isFinite(rating) || rating < 1 || rating > 5) return '-';
+    const rounded = Math.round(rating);
+    return `<span class="agreement-rating-stars-display" aria-label="${rating.toFixed(1)} out of 5">${'★'.repeat(rounded)}${'☆'.repeat(5 - rounded)}</span>`;
   }
 
   function updateRatingStars(group) {
     const selected = Number(group.querySelector('input:checked')?.value || 0);
     group.querySelectorAll('label').forEach((label, index) => {
       label.classList.toggle('is-selected', index < selected);
+      const star = label.querySelector('span');
+      if (star) star.textContent = index < selected ? '★' : '☆';
     });
-    updateOverallRating();
-  }
-
-  function updateOverallRating() {
-    const values = Array.from(ratingCriteria.querySelectorAll('input:checked'), input => Number(input.value));
-    const average = values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
-    const stars = ratingForm.querySelector('[data-rating-overall-stars]');
-    const value = ratingForm.querySelector('[data-rating-overall-value]');
-    if (stars) stars.textContent = average === null
-      ? '☆☆☆☆☆' : `${'★'.repeat(Math.round(average))}${'☆'.repeat(5 - Math.round(average))}`;
-    if (value) value.textContent = average === null ? '—' : average.toFixed(1);
+    ratingSelection.textContent = selected ? `${selected} out of 5` : 'Tap a star to rate';
+    ratingSelection.classList.remove('is-error');
   }
 
   function openRatingDialog() {
     const {role, room} = snapshot || {};
-    if (!room || !ratingCriteriaByRole[role] || room.ratingState?.canReview !== true) return;
+    if (!room || !['client', 'developer'].includes(role) || room.ratingState?.canReview !== true) return;
     const proposal = room.proposal || {};
     const counterpart = role === 'client'
       ? room.developerName || room.developer?.displayName || agreementClientName || 'Developer'
       : room.clientName || agreementClientName || 'Client';
-    const completedAt = room.result?.acceptedAt || room.timeline?.resultAcceptedAt;
-    const completedDate = completedAt && !Number.isNaN(Date.parse(completedAt))
-      ? ` · completed ${progressReviewDate.format(new Date(completedAt))}` : '';
-    ratingTitle.textContent = `Rate ${counterpart}`;
-    ratingSubtitle.textContent = `${proposal.name || roomTitle}${completedDate}`;
-    ratingCriteria.innerHTML = ratingCriteriaByRole[role].map(([key, label]) => `
-      <div class="agreement-rating-criterion">
-        <span>${label}</span>${ratingStars(key, label)}
-      </div>`).join('');
+    ratingTitle.textContent = 'Rate project';
+    ratingSubtitle.textContent = `${proposal.name || roomTitle} · ${counterpart}`;
     ratingForm.reset();
+    ratingStarsContainer.innerHTML = ratingStars('rating', 'Overall rating');
+    ratingSelection.textContent = 'Tap a star to rate';
+    ratingSelection.classList.remove('is-error');
     ratingError.textContent = '';
     ratingError.hidden = true;
     ratingCount.textContent = '0';
-    ratingForm.querySelectorAll('.agreement-rating-stars').forEach(updateRatingStars);
-    updateOverallRating();
     if (!ratingDialog.open) ratingDialog.showModal();
-    ratingForm.querySelector('.agreement-rating-criterion input')?.focus();
+    ratingStarsContainer.querySelector('input')?.focus();
   }
 
   function render() {
@@ -1048,8 +1016,8 @@
     const developer = role === 'developer';
     if (!room) {
       content.innerHTML = developer
-        ? '<p>Kirim proposal melalui tombol Propose project di composer chat.</p>'
-        : '<p>Menunggu Developer mengirim proposal melalui chat.</p>';
+        ? '<p>Send a proposal using the Propose project button in the chat composer.</p>'
+          : '<p>Waiting for the Developer to send a proposal in chat.</p>';
       return;
     }
     const { proposal, project, escrow, delivery, revision, progress, payout, dispute, demoPayoutVerified } = room;
@@ -1065,63 +1033,63 @@
       <p class="payment-text">${safe(proposal.description)}</p>
       <dl>
         <dt>Proposal</dt><dd>${labels[proposal.status]}</dd>
-        <dt>${proposal.deadline ? 'Deadline' : 'Estimasi durasi'}</dt>
+        <dt>${proposal.deadline ? 'Deadline' : 'Estimated duration'}</dt>
         <dd class="payment-text">${safe(proposal.deadline || proposal.duration)}</dd>
         <dt>Total</dt><dd>${rupiah.format(proposal.total)}</dd>
-        <dt>Proyek</dt><dd>${labels[project]}</dd>
+        <dt>Project</dt><dd>${labels[project]}</dd>
         ${showPayments ? paymentStep('DP', 'DP', proposal.dp, payments, checkoutConfigured)
           : `<dt>DP (${proposal.dpPercent}%)</dt><dd>${rupiah.format(proposal.dp)}</dd>`}
-        ${showPayments && canPayRemaining ? paymentStep('REMAINING', 'Pelunasan', proposal.remaining, payments, checkoutConfigured)
-          : `<dt>Pelunasan</dt><dd>${rupiah.format(proposal.remaining)}</dd>`}
-        ${accepted ? `<dt>Escrow simulasi</dt><dd>${labels[escrow]}</dd>` : ''}
-        ${payout ? `<dt>Payout simulasi</dt><dd>${labels[payout.status]} · ${rupiah.format(payout.net)}
-          <br><small>Biaya simulasi ${rupiah.format(payout.fee)}</small></dd>` : ''}
+        ${showPayments && canPayRemaining ? paymentStep('REMAINING', 'Remaining payment', proposal.remaining, payments, checkoutConfigured)
+          : `<dt>Remaining payment</dt><dd>${rupiah.format(proposal.remaining)}</dd>`}
+        ${accepted ? `<dt>Simulated escrow</dt><dd>${labels[escrow]}</dd>` : ''}
+        ${payout ? `<dt>Simulated payout</dt><dd>${labels[payout.status]} · ${rupiah.format(payout.net)}
+          <br><small>Simulated fee: ${rupiah.format(payout.fee)}</small></dd>` : ''}
       </dl>
-      ${showPayments && !checkoutConfigured ? '<p>Checkout memerlukan konfigurasi Midtrans Sandbox di server.</p>' : ''}
-      ${section('Ruang lingkup &amp; deliverables', `${proposal.scopeItems?.length
+      ${showPayments && !checkoutConfigured ? '<p>Checkout requires Midtrans Sandbox configuration on the server.</p>' : ''}
+      ${section('Scope &amp; deliverables', `${proposal.scopeItems?.length
         ? `<ul class="payment-list">${proposal.scopeItems.map(item => `<li>${safe(item)}</li>`).join('')}</ul>`
         : `<p class="payment-text">${safe(proposal.scope)}</p>`}
         <p class="payment-text"><strong>Deliverables</strong><br>${safe(proposal.deliverables)}</p>
-        <p class="payment-text"><strong>Ketentuan revisi</strong><br>${safe(proposal.revisions)}</p>`)}
+        <p class="payment-text"><strong>Revision terms</strong><br>${safe(proposal.revisions)}</p>`)}
       ${client && proposal.status === 'PENDING' ? `<div class="payment-actions">
-        ${button('accept', 'Terima proposal', true)}${button('decline', 'Tolak proposal')}</div>` : ''}
-      ${developer && proposal.status === 'DECLINED' ? section('Kirim proposal baru', proposalForm()) : ''}
+        ${button('accept', 'Accept proposal', true)}${button('decline', 'Decline proposal')}</div>` : ''}
+      ${developer && proposal.status === 'DECLINED' ? section('Send a new proposal', proposalForm()) : ''}
       ${accepted && developer && !closed && !demoPayoutVerified ? `<div class="payment-actions">
-        ${button('verify-payout', 'Verifikasi tujuan payout demo')}</div>` : ''}
-      ${progress.length ? section('Riwayat progress', `<ul class="payment-list">${progress.map(update =>
+        ${button('verify-payout', 'Verify demo payout details')}</div>` : ''}
+      ${progress.length ? section('Progress history', `<ul class="payment-list">${progress.map(update =>
         `<li><strong>${safe(update.title)}</strong> · ${formatTime.format(new Date(update.at))}
           <p class="payment-text">${safe(update.notes)}</p>
           ${update.links.length ? `<ul>${links(update.links)}</ul>` : ''}</li>`).join('')}</ul>`) : ''}
       ${delivery ? section('Final delivery', `<p class="payment-text">${safe(delivery.notes)}</p>
         <ul class="payment-list">${links(delivery.links)}</ul>`) : ''}
-      ${revision ? `<p class="payment-text"><strong>Revisi Client</strong><br>${safe(revision.reason)}</p>` : ''}
-      ${dispute ? `<p class="payment-text"><strong>${dispute.status === 'RESOLVED' ? labels[dispute.outcome] : 'Dispute menunggu review'}</strong>
-        <br>${safe(dispute.reason)}${dispute.decision ? `<br>Keputusan: ${safe(dispute.decision)}` : ''}</p>` : ''}
+      ${revision ? `<p class="payment-text"><strong>Client revision request</strong><br>${safe(revision.reason)}</p>` : ''}
+      ${dispute ? `<p class="payment-text"><strong>${dispute.status === 'RESOLVED' ? labels[dispute.outcome] : 'Dispute awaiting review'}</strong>
+        <br>${safe(dispute.reason)}${dispute.decision ? `<br>Decision: ${safe(dispute.decision)}` : ''}</p>` : ''}
       ${role === 'reviewer' && dispute?.status === 'NEEDS_REVIEW' ? form('resolve-dispute',
-        `<label>Hasil review simulasi<select name="outcome">
-          <option value="FULL_REFUND">Refund penuh</option>
-          <option value="PARTIAL_REFUND">Refund sebagian</option>
-          <option value="RELEASE_TO_DEVELOPER">Cairkan ke Developer</option>
-        </select></label><label>Nominal jika refund sebagian (IDR)<input name="partialRefund" type="number" min="1" step="1"></label>`
-        + field('decision', 'Alasan keputusan', true), 'Selesaikan dispute simulasi') : ''}
-      ${developer && canWork ? section('Kirim progress', form('progress',
-        field('title', 'Judul') + field('notes', 'Catatan', true) +
-        field('links', 'Bukti (tautan HTTPS per baris, opsional)', true, false), 'Simpan progress')) : ''}
-      ${developer && canWork ? section('Kirim final delivery', form('deliver',
-        field('notes', 'Catatan pengiriman', true) + field('links', 'Tautan HTTPS hasil proyek (satu per baris)', true),
-        'Kirim final delivery')) : ''}
-      ${client && reviewing ? `<div class="payment-actions">${button('approve', 'Setujui final delivery', true,
+        `<label>Simulated review outcome<select name="outcome">
+          <option value="FULL_REFUND">Full refund</option>
+          <option value="PARTIAL_REFUND">Partial refund</option>
+          <option value="RELEASE_TO_DEVELOPER">Release to developer</option>
+        </select></label><label>Partial refund amount (IDR)<input name="partialRefund" type="number" min="1" step="1"></label>`
+        + field('decision', 'Decision rationale', true), 'Resolve simulated dispute') : ''}
+      ${developer && canWork ? section('Submit progress', form('progress',
+        field('title', 'Title') + field('notes', 'Notes', true) +
+        field('links', 'Evidence (HTTPS links, one per line; optional)', true, false), 'Save progress')) : ''}
+      ${developer && canWork ? section('Submit final delivery', form('deliver',
+        field('notes', 'Delivery notes', true) + field('links', 'Project result links (HTTPS, one per line)', true),
+        'Submit final delivery')) : ''}
+      ${client && reviewing ? `<div class="payment-actions">${button('approve', 'Accept final delivery', true,
         escrow !== 'FULL_PAYMENT_HELD' || !demoPayoutVerified)}</div>
-        ${!demoPayoutVerified ? '<p>Developer perlu memverifikasi tujuan payout demo sebelum persetujuan.</p>' : ''}
-        ${section('Minta revisi', form('revision', field('reason', 'Alasan dan bukti revisi', true), 'Kirim permintaan revisi'))}` : ''}
+        ${!demoPayoutVerified ? '<p>The Developer must verify demo payout details before approval.</p>' : ''}
+        ${section('Request a revision', form('revision', field('reason', 'Reason and evidence', true), 'Request revision'))}` : ''}
       ${developer && !closed && payout?.status === 'PROCESSING'
-        ? `<div class="payment-actions">${button('complete-payout', 'Selesaikan payout simulasi', true)}</div>` : ''}
+        ? `<div class="payment-actions">${button('complete-payout', 'Complete simulated payout', true)}</div>` : ''}
       ${client && project === 'NOT_STARTED' && accepted &&
         payments.every(payment => ['EXPIRED', 'CANCELLED'].includes(payment.status))
-        ? `<div class="payment-actions">${button('cancel', 'Batalkan proyek')}</div>` : ''}
-      ${accepted && !closed && !dispute && (client || developer) ? section('Ajukan dispute', form('dispute',
-        field('reason', 'Alasan dan bukti dispute', true), 'Bekukan dan ajukan review')) : ''}
-      ${accepted && payments.length ? `<div class="payment-actions">${button('refresh', 'Perbarui status pembayaran')}</div>` : ''}
+        ? `<div class="payment-actions">${button('cancel', 'Cancel project')}</div>` : ''}
+      ${accepted && !closed && !dispute && (client || developer) ? section('Report a problem', form('dispute',
+        field('reason', 'Reason and evidence', true), 'Freeze payments and submit')) : ''}
+      ${accepted && payments.length ? `<div class="payment-actions">${button('refresh', 'Refresh payment status')}</div>` : ''}
     `;
   }
 
@@ -1136,11 +1104,11 @@
     if (failure) {
       const response = failure.context;
       const details = await response?.clone?.().json().catch(() => null);
-      const cause = new Error(details?.error || 'Layanan pembayaran belum tersedia.');
+      const cause = new Error(details?.error || 'The payment service is unavailable. Please try again.');
       cause.status = response?.status;
       throw cause;
     }
-    if (!data || !Object.hasOwn(data, 'data')) throw new Error('Respons layanan pembayaran tidak valid.');
+    if (!data || !Object.hasOwn(data, 'data')) throw new Error('The payment service returned an invalid response.');
     return data.data;
   }
 
@@ -1218,9 +1186,6 @@
     }
     const key = roomKey;
     const isCheckout = action === 'DP' || action === 'REMAINING';
-    const isLegacyCheckout = isCheckout && !isAgreementContext();
-    const isEmbeddedDp = action === 'DP' && isAgreementContext() &&
-      window.DEVMATCH_PUBLIC_CONFIG?.midtransPaymentsEnabled === true;
     const dpConfirmationOpen = isCheckout && fields.confirmed;
     busy = true;
     content.inert = true;
@@ -1236,72 +1201,47 @@
     checkoutButtons.forEach(checkoutButton => { checkoutButton.disabled = true; });
     setError();
     if (dpConfirmationOpen) setCheckoutError();
-    let checkoutTab;
-    let checkoutOpened = false;
     let updated = false;
     let uploadedHandoverPaths = [];
     let handoverSaved = false;
     try {
       if (action === 'rate') {
-        const criteria = Object.fromEntries(
-          ratingCriteriaByRole[snapshot?.role]?.map(([key]) => [key, Number(fields[key])]) || []
-        );
+        const rating = Number(fields.rating);
         const agreementId = snapshot?.room?.proposal?.agreementId;
+        if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+          throw new Error('Select a star rating.');
+        }
         if (!agreementId) throw new Error('This agreement cannot be rated.');
-        await window.devMatchBackend.submitAgreementReview(agreementId, criteria, fields.text || '');
-        snapshot.room.ratingState = await window.devMatchBackend.loadAgreementReviewState(agreementId);
+        await window.devMatchBackend.submitAgreementReview(agreementId, rating, fields.text || '');
+        snapshot = await attachAgreementReviewState(
+          await signHandoverMedia(await request(key, 'refresh'))
+        );
         window.dispatchEvent(new CustomEvent('devmatch:proposal-card-updated', {detail: {agreementId}}));
         updated = true;
-      } else if (isEmbeddedDp) {
-        await createDpCheckout(JSON.parse(key).agreementId);
-      } else if (isLegacyCheckout) {
-        checkoutTab = window.open('about:blank', '_blank');
-        if (checkoutTab) checkoutTab.opener = null;
-        const checkout = await request(key, 'checkout', {kind: action});
-        if (key !== roomKey) return;
-        const target = new URL(checkout.redirectUrl);
-        if (target.origin !== 'https://app.sandbox.midtrans.com' || !target.pathname.startsWith('/snap/')) {
-          throw new Error('Tautan checkout Sandbox tidak valid.');
-        }
-        if (checkoutTab && !checkoutTab.closed) {
-          checkoutTab.location.replace(target.href);
-          checkoutOpened = true;
-        } else {
-          const link = document.createElement('a');
-          link.href = target.href;
-          link.target = '_blank';
-          link.rel = 'noopener noreferrer';
-          link.textContent = 'Open Midtrans Sandbox in a new tab';
-          error.replaceChildren(link);
-          error.hidden = false;
-        }
       } else if (isCheckout) {
         const checkout = await request(key, 'checkout', {kind: action});
-        if (key !== roomKey) return;
-        if (!checkout.token) throw new Error('Token checkout Midtrans tidak tersedia.');
+        if (!checkout?.orderId || checkout.kind !== action || !checkout.token) {
+          throw new Error('Midtrans returned an invalid checkout response.');
+        }
+        const agreementId = isAgreementContext() ? JSON.parse(key).agreementId : null;
+        startCheckoutPolling({key, agreementId, orderId: checkout.orderId, kind: action}, {active: true});
+        if (key !== roomKey || !checkoutDialog.open) return;
         const snap = await loadSnap(checkout.clientKey);
         if (key !== roomKey || !checkoutDialog.open) return;
         checkoutSummary.hidden = true;
         checkoutActions.hidden = true;
         snapStep.hidden = false;
-        const refresh = async () => {
-          try {
-            const state = await request(key, 'refresh');
-            if (key !== roomKey) return;
-            snapshot = state;
-            render();
-          } catch (cause) {
-            if (key === roomKey && checkoutDialog.open) setSnapStatus(cause.message, true);
-          }
+        const refresh = () => {
+          const payment = checkoutPolls.get(checkout.orderId);
+          if (payment) void refreshCheckoutPayment(payment);
         };
         try {
-          await snap.embed(checkout.token, {embedId: snapEmbed.id, uiMode: 'qr',
+          await snap.embed(checkout.token, {embedId: snapEmbed.id,
             onSuccess: refresh, onPending: refresh, onError: refresh, onClose: refresh});
         } catch (cause) {
-          snapStep.hidden = true;
-          checkoutSummary.hidden = false;
-          checkoutActions.hidden = false;
-          throw cause;
+          if (activeCheckoutOrderId === checkout.orderId) {
+            setSnapStatus(cause.message || 'The embedded checkout could not be opened. Payment status will keep checking.', true);
+          }
         }
       } else {
         let applyFields = fields;
@@ -1364,7 +1304,6 @@
         }
       }
     } finally {
-      if (!checkoutOpened && checkoutTab && !checkoutTab.closed) checkoutTab.close();
       if (uploadedHandoverPaths.length && !handoverSaved) {
         const client = window.devMatchBackend?.client;
         try {
@@ -1404,6 +1343,7 @@
   checkoutDialog.querySelector('[data-checkout-continue]').addEventListener('click', () =>
     perform(checkoutKind, {confirmed: true}));
   checkoutDialog.addEventListener('close', () => {
+    activeCheckoutOrderId = null;
     setCheckoutError();
     setSnapStatus('');
     snapEmbed.replaceChildren();
@@ -1419,18 +1359,25 @@
     if (outside) checkoutDialog.close();
   });
 
+  async function attachAgreementReviewState(state) {
+    const agreementId = state.room?.proposal?.agreementId;
+    if (agreementId && ['client', 'developer'].includes(state.role) && !state.room.ratingState) {
+      state.room.ratingState = await window.devMatchBackend.loadAgreementReviewState(agreementId);
+    }
+    return state;
+  }
+
   async function loadRoom(key, {scrollToTop = false, initialAction = null} = {}) {
     if (loading.has(key)) return;
     try {
       const pending = request(key);
       loading.set(key, pending);
-      const state = await signHandoverMedia(await signProgressMedia(await pending));
-      const agreementId = state.room?.proposal?.agreementId;
-      if (agreementId && ['client', 'developer'].includes(state.role)) {
-        state.room.ratingState = await window.devMatchBackend.loadAgreementReviewState(agreementId);
-      }
+      const state = await attachAgreementReviewState(
+        await signHandoverMedia(await signProgressMedia(await pending))
+      );
       if (key !== roomKey || busy) return;
       snapshot = state;
+      trackPendingCheckoutPayments(key, state);
       setError();
       render();
       if (dialog.open && scrollToTop) content.scrollTop = 0;
@@ -1473,7 +1420,7 @@
     ].filter(file => file?.path));
     if (!files.length) return state;
     const client = window.devMatchBackend?.client;
-    if (!client) throw new Error('Layanan file progress belum tersedia.');
+    if (!client) throw new Error('Progress file storage is unavailable.');
     await Promise.all(files.map(async file => {
       const {data, error: failure} = await client.storage.from('agreement-progress')
         .createSignedUrl(file.path, 3600);
@@ -1487,7 +1434,7 @@
     const files = state.room?.handover?.files || [];
     if (!files.length) return state;
     const client = window.devMatchBackend?.client;
-    if (!client) throw new Error('Layanan file handover belum tersedia.');
+    if (!client) throw new Error('Handover file storage is unavailable.');
     await Promise.all(files.map(async file => {
       if (!file?.path) return;
       const cached = handoverSignedUrls.get(file.path);
@@ -1498,7 +1445,7 @@
       const {data, error: failure} = await client.storage.from('agreement-handover')
         .createSignedUrl(file.path, 3600, {download: file.name || true});
       if (failure) throw failure;
-      if (!data?.signedUrl) throw new Error('Tautan file handover tidak tersedia.');
+      if (!data?.signedUrl) throw new Error('The handover file link is unavailable.');
       file.url = data.signedUrl;
       handoverSignedUrls.set(file.path, {url: data.signedUrl, expiresAt: Date.now() + 55 * 60_000});
     }));
@@ -1861,7 +1808,6 @@
 
   dialog.addEventListener('close', () => {
     stopAgreementRealtime();
-    stopDpStatusPolling();
   });
   dialog.addEventListener('click', event => {
     if (event.target !== dialog) return;
@@ -1875,15 +1821,17 @@
     const timelineOpen = dialog.open &&
       (snapshot?.room?.timelineVersion === 2 || isAgreementContext());
     const pendingPayment = snapshot?.payments.some(payment =>
-      ['PENDING', 'PROCESSING', 'FAILED'].includes(payment.status));
+      ['PENDING', 'PROCESSING'].includes(payment.status));
     if (document.hidden || busy || !roomKey || (!timelineOpen && !pendingPayment)) return;
     const key = roomKey;
     const previous = snapshot;
     try {
       const checkGateway = snapshot?.role === 'client' && pendingPayment &&
         Date.now() >= nextGatewayRefresh;
-      if (checkGateway) nextGatewayRefresh = Date.now() + 36000;
-      const state = await signHandoverMedia(await request(key, checkGateway ? 'refresh' : 'snapshot'));
+      if (checkGateway) nextGatewayRefresh = Date.now() + 10000;
+      const state = await attachAgreementReviewState(
+        await signHandoverMedia(await request(key, checkGateway ? 'refresh' : 'snapshot'))
+      );
       if (key !== roomKey || busy || snapshot !== previous) return;
       if (JSON.stringify(state) !== JSON.stringify(previous)) {
         renderReceipts(state.ledger);
@@ -1892,19 +1840,20 @@
       }
     } catch (cause) {
       if (key === roomKey && !busy && [401, 403].includes(cause.status)) showAccessError(cause);
+      else if (key === roomKey && !busy) console.error('Unable to refresh agreement status.', cause);
     }
-  }, 12000);
+  }, 10000);
 
   function openPayments(operation = 'snapshot', initialAction = null) {
     if (!roomKey) return;
     title.textContent = roomTitle;
     const agreement = isAgreementContext();
-    subtitle.textContent = agreement ? 'Project agreement · pembaruan otomatis' : 'Midtrans Sandbox';
+    subtitle.textContent = agreement ? 'Project agreement · automatic updates' : 'Midtrans Sandbox';
     dialog.classList.toggle('room-payment-dialog--agreement', agreement);
     setError();
     identity.hidden = true;
     snapshot = undefined;
-    content.textContent = 'Memuat pembayaran…';
+    content.textContent = 'Loading payments…';
     closeOtherDialogs();
     if (!dialog.open) dialog.showModal();
     if (agreement) void watchAgreementRealtime(JSON.parse(roomKey).agreementId);
@@ -1982,6 +1931,13 @@
     event.preventDefault();
     if (busy) return;
     const fields = Object.fromEntries(new FormData(ratingForm));
+    const rating = Number(fields.rating);
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+      ratingSelection.textContent = 'Select a star rating.';
+      ratingSelection.classList.add('is-error');
+      ratingStarsContainer.querySelector('input')?.focus();
+      return;
+    }
     const submitButton = ratingForm.querySelector('[type="submit"]');
     submitButton.disabled = true;
     submitButton.textContent = 'Submitting…';
@@ -1989,7 +1945,6 @@
     ratingError.hidden = true;
     void perform('rate', fields);
   });
-  ratingDialog.querySelector('[data-rating-close]').addEventListener('click', () => ratingDialog.close());
   ratingDialog.querySelector('[data-rating-skip]').addEventListener('click', () => ratingDialog.close());
   ratingDialog.addEventListener('click', event => {
     if (event.target !== ratingDialog) return;
@@ -2095,50 +2050,8 @@
     openProgressReview,
     submitProgress: submitAgreementProgress,
     setRoom(conversation) {
-      const params = new URL(location.href);
-      const returning = params.searchParams.get('payment') === 'return';
-      const returnAgreement = returning && params.searchParams.get('paymentAgreement');
-      const returnPaymentId = returning && params.searchParams.get('paymentId');
-      const returnPaymentOrderId = returning && params.searchParams.get('paymentOrderId');
-      const returnProject = returning && params.searchParams.get('paymentProject');
-      const openConversation = params.searchParams.get('conversation');
-      const matchedAgreement = returnAgreement && conversation && (
-        openConversation === conversation.id || conversation.sourceConversationIds?.includes(openConversation));
-      if (matchedAgreement) {
-        openButton.hidden = true;
-        const proposal = conversation.messages?.find(message =>
-          message.proposal?.agreement?.id === returnAgreement)?.proposal;
-        for (const name of [
-          'payment', 'paymentAgreement', 'paymentProject', 'paymentId', 'paymentOrderId',
-          'order_id', 'status_code', 'transaction_status'
-        ]) {
-          params.searchParams.delete(name);
-        }
-        history.replaceState(history.state, '', params);
-        openAgreement({
-          id: returnAgreement,
-          conversationId: proposal?.conversation_id || conversation.id,
-          proposalId: proposal?.id,
-          title: proposal?.terms?.projectName
-        });
-        if (returnPaymentId && returnPaymentOrderId) {
-          startDpStatusPolling({
-            paymentId: returnPaymentId,
-            orderId: returnPaymentOrderId,
-            agreementId: returnAgreement
-          });
-        }
-        return;
-      }
-      const matchedReturn = returnProject && conversation && (
-        openConversation === conversation.id || conversation.sourceConversationIds?.includes(openConversation));
       const recentContext = conversation?.messages?.findLast(message => message.project_context?.available)?.project_context;
-      if (returnedRoom?.conversationId !== conversation?.id) returnedRoom = null;
-      if (matchedReturn) {
-        const knownProject = [conversation.project, recentContext].find(item => item?.id === returnProject);
-        returnedRoom = {conversationId: conversation.id, project: knownProject || {id: returnProject, title: 'Pembayaran proyek'}};
-      }
-      const project = returnedRoom?.project || (conversation?.project?.id ? conversation.project : recentContext);
+      const project = conversation?.project?.id ? conversation.project : recentContext;
       const key = project?.id && conversation?.id ? JSON.stringify([conversation.id, project.id]) : null;
       const hasProposalCard = conversation?.messages?.some(message => message.proposal?.id);
       openButton.hidden = !key || hasProposalCard;
@@ -2148,27 +2061,19 @@
         conversation.sourceConversationIds?.includes(agreementConversationId));
       if (sameAgreementConversation) {
         chatRoomKey = key;
-        chatRoomTitle = project?.title || 'Pembayaran proyek';
+        chatRoomTitle = project?.title || 'Project payment';
         return;
       }
       if (key === chatRoomKey && !activeAgreement) return;
       roomKey = chatRoomKey = key;
       agreementConversationId = null;
-      roomTitle = chatRoomTitle = project?.title || 'Pembayaran proyek';
+      roomTitle = chatRoomTitle = project?.title || 'Project payment';
       snapshot = undefined;
       receipts.hidden = true;
       receipts.replaceChildren();
       if (dialog.open) dialog.close();
       if (!key) return;
-      if (matchedReturn || (returning && !returnProject && !returnAgreement)) {
-        for (const name of ['payment', 'paymentAgreement', 'paymentProject', 'order_id', 'status_code', 'transaction_status']) {
-          params.searchParams.delete(name);
-        }
-        history.replaceState(history.state, '', params);
-        openPayments('refresh');
-      } else {
-        void loadRoom(key);
-      }
+      void loadRoom(key);
     }
   };
   void loadReviews();

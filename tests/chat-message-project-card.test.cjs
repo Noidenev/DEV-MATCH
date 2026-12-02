@@ -211,8 +211,9 @@ test('Chat composer sends a proposal and renders role-specific proposal cards',(
   assert.match(chat,/Retry remaining payment/);
   assert.match(chat,/devmatch:agreement-payment-status[\s\S]*?redrawProposalCard\(proposal\)/);
   assert.match(chat,/data-proposal-payment-action="\$\{value\}"/);
-  assert.match(api,/select: 'id,agreement_id,midtrans_order_id,status,expires_at,created_at'[\s\S]*?kind: 'eq\.dp'[\s\S]*?order: 'created_at\.desc'/);
-  assert.match(api,/dp_payment_status: dpPayment\?\.status \?\? payments\.findLast/);
+  assert.match(api,/const payments = Array\.isArray\(paymentState\?\.payments\)[\s\S]*?payments\.findLast\(payment => payment\.kind === 'DP'\)/);
+  assert.match(api,/get_agreement_proposal_rating_states/);
+  assert.doesNotMatch(api,/from: 'payments'/);
   assert.match(chat,/proposalPaymentsButton && scope\.contains\(proposalPaymentsButton\)\)[\s\S]*?event\.preventDefault\(\);\s*event\.stopPropagation\(\);/);
   assert.match(chat,/openAgreement\(\{/);
   assert.match(chat,/dataset\.proposalPaymentAction \|\| null/);
@@ -272,7 +273,7 @@ test('Chat composer sends a proposal and renders role-specific proposal cards',(
   assert.match(paymentMigration,/create function public\.payment_agreement_context/);
   assert.match(paymentMigration,/create function public\.payment_agreement_save/);
   assert.match(payment,/openAgreement/);
-  assert.match(payment,/paymentAgreement/);
+  assert.doesNotMatch(payment,/paymentAgreement|paymentProject/);
   assert.doesNotMatch(payment,/function proposalForm\(\)/);
   assert.match(styles,/\.chat-composer-menu\s*\{/);
   assert.match(styles,/\.chat-composer-btn\s*\{[\s\S]*?width:\s*48px;[\s\S]*?height:\s*48px/);
@@ -367,6 +368,10 @@ test('Proposal card preview renders all 36 role variants with inert actions',()=
       developer:[]
     },
     completed:{client:['Rate'],developer:['Rate']},
+    'other-submitted':{client:['Rate'],developer:['Rate']},
+    submitted:{client:['Rating submitted'],developer:['Rating submitted']},
+    published:{client:[],developer:[]},
+    unavailable:{client:['Rating not available'],developer:['Rating not available']},
     'problem-reported':{client:[],developer:[]},
     rated:{client:[],developer:[]}
   };
@@ -386,7 +391,7 @@ test('Proposal card preview renders all 36 role variants with inert actions',()=
     agreement:{id:'preview-agreement'}
   };
 
-  assert.equal(Array.from(view.stages).length,18);
+  assert.equal(Array.from(view.stages).length,21);
   for(const stage of Array.from(view.stages)){
     for(const role of ['client','developer']){
       const html=view.render(proposal,{stageId:stage.id,role});
@@ -401,7 +406,7 @@ test('Proposal card preview renders all 36 role variants with inert actions',()=
       }
     }
   }
-  assert.equal((view.renderGallery().match(/<article class="chat-project-proposal-card"/g)||[]).length,36);
+  assert.equal((view.renderGallery().match(/<article class="chat-project-proposal-card"/g)||[]).length,42);
   const liveProposal = {
     ...proposal,
     agreement: {
@@ -428,12 +433,10 @@ test('Proposal card preview renders all 36 role variants with inert actions',()=
 
   const pendingDp=view.render({...proposal,agreement:{
     id:'live-agreement',escrow_status:'AWAITING_DP',project_status:'NOT_STARTED',
-    dp_payment_id:'123e4567-e89b-42d3-a456-426614174000',
-    dp_order_id:'devmatch-dp-123e4567-e89b-42d3-a456-426614174000',
-    dp_payment_status:'pending',dp_expires_at:'2026-11-27T12:00:00.000Z'
+    dp_payment_status:'pending'
   }});
-  assert.match(pendingDp,/data-dp-countdown/);
-  assert.match(pendingDp,/data-dp-expires-at="2026-11-27T12:00:00\.000Z"/);
+  assert.match(pendingDp,/Checkout expires in 10 minutes and you can retry/);
+  assert.doesNotMatch(pendingDp,/data-dp-countdown|data-dp-expires-at/);
   assert.match(pendingDp,/Pay DP · Rp 1\.750\.000/);
 
   const failedDp=view.render({...proposal,agreement:{
@@ -445,12 +448,12 @@ test('Proposal card preview renders all 36 role variants with inert actions',()=
   assert.doesNotMatch(failedDp,/data-dp-countdown/);
 
   const expiredDp=view.render({...proposal,agreement:{
-    id:'live-agreement',escrow_status:'AWAITING_DP',project_status:'CANCELLED',
-    cancellation_reason:'DP_EXPIRED',dp_payment_status:'expired'
+    id:'live-agreement',escrow_status:'AWAITING_DP',project_status:'NOT_STARTED',
+    dp_payment_status:'expired'
   }});
-  assert.match(expiredDp,/Agreement cancelled/);
-  assert.match(expiredDp,/payment expired and this agreement was cancelled/);
-  assert.doesNotMatch(expiredDp,/data-proposal-payment-action="DP"/);
+  assert.match(expiredDp,/Payment failed/);
+  assert.match(expiredDp,/Retry DP/);
+  assert.match(expiredDp,/data-proposal-payment-action="DP"/);
 
   profile.account_role='dev';
   const developerAwaitingDp=view.render({...proposal,agreement:{
@@ -494,7 +497,7 @@ test('Proposal card preview renders all 36 role variants with inert actions',()=
   assert.match(acceptance,/Report a problem/);
 
   const completed=view.render({...proposal,agreement:{
-    id:'live-agreement',project_status:'COMPLETED',client_rated:false
+    id:'live-agreement',project_status:'COMPLETED',rating:{state:'can_rate'}
   }});
   assert.match(completed,/>Rate</);
   assert.match(completed,/Project payments<\/button>/);
@@ -613,21 +616,25 @@ test('progress video upload rejects unsupported file types and clears unreadable
   assert.match(html,/accept="video\/mp4,video\/quicktime,video\/webm,\.mp4,\.mov,\.webm"/);
 });
 
-test('agreement rating opens the role-specific scored modal with a 500-character comment',()=>{
+test('agreement rating uses one star score, optional feedback, and mutual publication states',()=>{
   const payment=fs.readFileSync('assets/js/chat-payment.js','utf8');
   const html=fs.readFileSync('devmatch-chat.html','utf8');
   const styles=fs.readFileSync('assets/css/chat-payment.css','utf8');
 
-  assert.match(payment,/button\('rate', 'Rate now', true\)/);
-  assert.match(payment,/qualityOfWork', 'Quality of work'[\s\S]*?communication', 'Communication'[\s\S]*?meetingDeadline', 'Meeting the deadline'/);
-  assert.match(payment,/clarityOfBrief', 'Clarity of the brief'[\s\S]*?responsiveness', 'Responsiveness'[\s\S]*?respectingScope', 'Respecting the agreed scope'/);
-  assert.match(payment,/submitAgreementReview\(agreementId, criteria, fields\.text \|\| ''\)/);
+  assert.match(payment,/button\('rate', 'Rate', true\)/);
+  assert.match(payment,/ratingStars\('rating', 'Overall rating'\)/);
+  assert.match(payment,/submitAgreementReview\(agreementId, rating, fields\.text \|\| ''\)/);
   assert.match(payment,/loadAgreementReviewState\(agreementId\)/);
-  assert.match(payment,/updateOverallRating/);
+  assert.match(payment,/counterpartRating/);
+  assert.match(payment,/Both reviews are published on the profiles/);
+  assert.match(payment,/Published when .*rates too, or after the 14-day window/);
+  assert.match(payment,/button\('rate', 'Project completed', false, true\)/);
   assert.match(html,/<dialog id="agreementRatingDialog"[\s\S]*?agreementRatingForm[\s\S]*?Skip for now[\s\S]*?Submit rating/);
-  assert.match(html,/<textarea name="text" rows="3" maxlength="500"><\/textarea>/);
-  assert.match(html,/data-rating-overall-value/);
-  assert.doesNotMatch(html,/<input[^>]+name="rating"/);
+  assert.match(html,/id="agreementRatingStars"/);
+  assert.match(html,/id="agreementRatingSelection"[^>]*>Tap a star to rate/);
+  assert.match(html,/<textarea name="text" rows="3" maxlength="500" placeholder="Share your experience working together\."><\/textarea>/);
+  assert.doesNotMatch(html,/agreementRatingCriteria|data-rating-overall-value/);
   assert.match(html,/14-day window/);
-  assert.match(styles,/\.agreement-rating-dialog\[open\]/);
+  assert.match(styles,/width: min\(920px, calc\(100vw - 32px\)\)/);
+  assert.match(styles,/\.agreement-rating-results/);
 });

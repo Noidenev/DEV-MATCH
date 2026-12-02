@@ -17,6 +17,9 @@ const agreement1 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const agreement2 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const agreement3 = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const agreement4 = 'dddddddd-dddd-4ddd-8ddd-ddddddddddde';
+const agreement5 = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+const agreement6 = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+const agreement7 = '12121212-1212-4121-8121-121212121212';
 
 async function fixture(t) {
   const db = new PGlite();
@@ -92,7 +95,8 @@ async function fixture(t) {
       escrow: 'RELEASED',
       result: {acceptedAt: new Date().toISOString()},
       proposal: {name: 'Website', deadline: '2026-11-25'},
-      handover: {at: '2026-11-24T12:00:00.000Z'}
+      handover: {at: '2026-11-24T12:00:00.000Z'},
+      timeline: {dpPaidAt: '2026-11-20T12:00:00.000Z'}
     }
   });
   await db.query(`insert into public.project_agreements
@@ -112,6 +116,18 @@ async function fixture(t) {
   const migration = readFileSync(join(__dirname,
     '../supabase/migrations/202611280001_agreement_rating_system.sql'), 'utf8');
   await db.exec(migration);
+  const singleRatingMigration = readFileSync(join(__dirname,
+    '../supabase/migrations/202612020001_single_rating_agreement_reviews.sql'), 'utf8');
+  await db.exec(singleRatingMigration);
+  await db.query(`insert into public.project_agreements
+    (id, conversation_id, client_id, developer_id, payment_status)
+    values ($1, $2, $3, $4, 'paid')`,
+  [agreement7, conversation2, client2, developer2]);
+  await db.query('insert into public.payment_agreement_rooms (agreement_id, state) values ($1, $2)',
+    [agreement7, JSON.stringify(completedState())]);
+  const legacyRoomMigration = readFileSync(join(__dirname,
+    '../supabase/migrations/202612020002_legacy_room_rating_windows.sql'), 'utf8');
+  await db.exec(legacyRoomMigration);
 
   const insertAgreement = async (id, conversationId, clientId, developerId, {
     state = completedState(), remainingStatus = 'paid'
@@ -130,6 +146,34 @@ async function fixture(t) {
   const setUser = userId => db.query("select set_config('request.jwt.claim.sub', $1, false)", [userId]);
   return {db, insertAgreement, setUser, completedState};
 }
+
+test('Sandbox rating windows use completed room state without payment rows and backfill idempotently', async t => {
+  const {db, setUser, completedState} = await fixture(t);
+  const {rows: windowRows} = await db.query(
+    'select opens_at, closes_at from public.agreement_review_windows where agreement_id = $1',
+    [agreement7]);
+  assert.equal(new Date(windowRows[0].closes_at).getTime() - new Date(windowRows[0].opens_at).getTime(),
+    14 * 24 * 60 * 60 * 1000);
+  const {rows: paymentRows} = await db.query('select 1 from public.payments where agreement_id = $1', [agreement7]);
+  assert.deepEqual(paymentRows, []);
+
+  await setUser(client2);
+  const {rows: ratingState} = await db.query(
+    'select public.get_my_agreement_review_state($1) as data', [agreement7]);
+  assert.equal(ratingState[0].data.state, 'can_rate');
+  assert.equal(ratingState[0].data.canReview, true);
+
+  const originalWindow = windowRows[0];
+  const changedAcceptedAt = completedState();
+  changedAcceptedAt.room.result.acceptedAt = new Date(Date.now() + 60_000).toISOString();
+  await db.query('update public.payment_agreement_rooms set state = $2 where agreement_id = $1',
+    [agreement7, JSON.stringify(changedAcceptedAt)]);
+  const {rows: unchangedWindow} = await db.query(
+    'select opens_at, closes_at from public.agreement_review_windows where agreement_id = $1',
+    [agreement7]);
+  assert.equal(new Date(unchangedWindow[0].opens_at).getTime(), new Date(originalWindow.opens_at).getTime());
+  assert.equal(new Date(unchangedWindow[0].closes_at).getTime(), new Date(originalWindow.closes_at).getTime());
+});
 
 test('legacy reviews migrate without invented criteria and cannot be duplicated by an agreement review', async t => {
   const {db, setUser} = await fixture(t);
@@ -264,7 +308,7 @@ test('agreement reviews stay private until mutual submission, then aggregate and
   await insertAgreement(agreement3, conversation2, client2, developer2);
   await setUser(client2);
   await db.query('select public.submit_agreement_review($1, $2::jsonb, $3)', [
-    agreement3, JSON.stringify(clientReview), ''
+    agreement3, JSON.stringify({rating: 4}), ''
   ]);
   await db.query(`update public.agreement_review_windows
     set opens_at = now() - interval '12 days', closes_at = now() + interval '2 days'
@@ -283,6 +327,14 @@ test('agreement reviews stay private until mutual submission, then aggregate and
   const {rows: expiredReview} = await db.query(
     'select status from public.agreement_reviews where agreement_id = $1', [agreement3]);
   assert.equal(expiredReview[0].status, 'published');
+  await setUser(client2);
+  const {rows: expiredState} = await db.query(
+    'select public.get_my_agreement_review_state($1) as data', [agreement3]);
+  assert.equal(expiredState[0].data.canReview, false);
+  assert.equal(expiredState[0].data.windowClosed, true);
+  assert.equal(expiredState[0].data.published, true);
+  assert.equal(expiredState[0].data.ownRating, 4);
+  assert.equal(expiredState[0].data.counterpartRating, null);
 
   const resolvedAt = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
   await insertAgreement(agreement4, conversation2, client2, developer2, {
@@ -299,7 +351,102 @@ test('agreement reviews stay private until mutual submission, then aggregate and
   const {rows: disputeWindow} = await db.query(
     'select opens_at, closes_at from public.agreement_review_windows where agreement_id = $1',
     [agreement4]);
-  assert.equal(new Date(disputeWindow[0].opens_at).getTime(), new Date(resolvedAt).getTime());
-  assert.equal(new Date(disputeWindow[0].closes_at).getTime(),
-    new Date(resolvedAt).getTime() + 14 * 24 * 60 * 60 * 1000);
+  assert.deepEqual(disputeWindow, []);
+  await setUser(client2);
+  const {rows: disputeReviewState} = await db.query(
+    'select public.get_my_agreement_review_state($1) as data', [agreement4]);
+  assert.equal(disputeReviewState[0].data.canReview, false);
+  assert.equal(disputeReviewState[0].data.reason, 'Rating is available after the project is completed.');
+});
+
+test('single-star reviews are private until mutual submission and expose project dates on both profiles', async t => {
+  const {db, setUser, insertAgreement, completedState} = await fixture(t);
+  const clientFirstState = completedState();
+  clientFirstState.room.proposal.name = 'Single star client first';
+  await insertAgreement(agreement5, conversation2, client2, developer2, {state: clientFirstState});
+
+  await setUser(client2);
+  await assert.rejects(db.query('select public.submit_agreement_review($1, $2::jsonb, $3)', [
+    agreement5, JSON.stringify({rating: 0}), ''
+  ]), /overall rating must be an integer from 1 to 5/i);
+  await db.query('select public.submit_agreement_review($1, $2::jsonb, $3)', [
+    agreement5, JSON.stringify({rating: 5}), 'Excellent collaboration'
+  ]);
+  const {rows: clientPrivateState} = await db.query(
+    'select public.get_my_agreement_review_state($1) as data', [agreement5]);
+  assert.equal(clientPrivateState[0].data.ownRating, 5);
+  assert.equal(clientPrivateState[0].data.counterpartRating, null);
+  assert.equal(clientPrivateState[0].data.published, false);
+
+  await setUser(developer2);
+  const {rows: developerPrivateState} = await db.query(
+    'select public.get_my_agreement_review_state($1) as data', [agreement5]);
+  assert.equal(developerPrivateState[0].data.canReview, true);
+  assert.equal(developerPrivateState[0].data.counterpartSubmitted, true);
+  assert.equal(developerPrivateState[0].data.counterpartRating, null);
+  assert.equal(developerPrivateState[0].data.counterpartReviewerName, 'Client Two');
+  assert.equal(developerPrivateState[0].data.other.rating, null);
+  assert.equal(developerPrivateState[0].data.other.feedback, null);
+  assert.equal(developerPrivateState[0].data.other.published, false);
+  await db.query('select public.submit_agreement_review($1, $2::jsonb, $3)', [
+    agreement5, JSON.stringify({rating: 4}), 'Great communication'
+  ]);
+
+  await setUser(client2);
+  const {rows: clientPublishedState} = await db.query(
+    'select public.get_my_agreement_review_state($1) as data', [agreement5]);
+  assert.equal(clientPublishedState[0].data.ownRating, 5);
+  assert.equal(clientPublishedState[0].data.counterpartRating, 4);
+  assert.equal(clientPublishedState[0].data.counterpartPublished, true);
+  assert.equal(clientPublishedState[0].data.other.feedback, 'Great communication');
+
+  await setUser(developer2);
+  const {rows: developerReviews} = await db.query(
+    "select project_title, rating, text, project_started_at, project_completed_at from public.get_profile_reviews_with_timeline($1, 'developer') where project_title = $2",
+    [developer2, 'Single star client first']);
+  assert.equal(developerReviews[0].project_title, 'Single star client first');
+  assert.equal(Number(developerReviews[0].rating), 5);
+  assert.equal(developerReviews[0].text, 'Excellent collaboration');
+  assert.equal(new Date(developerReviews[0].project_started_at).toISOString().slice(0, 10), '2026-11-20');
+  assert.equal(new Date(developerReviews[0].project_completed_at).toISOString().slice(0, 10),
+    new Date(clientFirstState.room.result.acceptedAt).toISOString().slice(0, 10));
+  const {rows: singleRatingSummary} = await db.query(
+    "select review_count, overall_rating, quality_of_work from public.get_public_rating_summary($1, 'developer')",
+    [developer2]);
+  assert.equal(Number(singleRatingSummary[0].review_count), 1);
+  assert.equal(Number(singleRatingSummary[0].overall_rating), 5);
+  assert.equal(singleRatingSummary[0].quality_of_work, null);
+  const {rows: clientReviews} = await db.query(
+    "select project_title, rating, text, project_started_at, project_completed_at from public.get_profile_reviews_with_timeline($1, 'client') where project_title = $2",
+    [client2, 'Single star client first']);
+  assert.equal(Number(clientReviews[0].rating), 4);
+  assert.equal(clientReviews[0].text, 'Great communication');
+  assert.equal(new Date(clientReviews[0].project_started_at).toISOString().slice(0, 10), '2026-11-20');
+  await setUser(client2);
+  await assert.rejects(db.query('select public.submit_agreement_review($1, $2::jsonb, $3)', [
+    agreement5, JSON.stringify({rating: 1}), ''
+  ]), /unique|duplicate/i);
+
+  const developerFirstState = completedState();
+  developerFirstState.room.proposal.name = 'Single star developer first';
+  await insertAgreement(agreement6, conversation2, client2, developer2, {state: developerFirstState});
+  await setUser(developer2);
+  await db.query('select public.submit_agreement_review($1, $2::jsonb, $3)', [
+    agreement6, JSON.stringify({rating: 3}), ''
+  ]);
+  await setUser(client2);
+  const {rows: clientAfterDeveloperFirst} = await db.query(
+    'select public.get_my_agreement_review_state($1) as data', [agreement6]);
+  assert.equal(clientAfterDeveloperFirst[0].data.canReview, true);
+  assert.equal(clientAfterDeveloperFirst[0].data.counterpartSubmitted, true);
+  assert.equal(clientAfterDeveloperFirst[0].data.counterpartRating, null);
+  await setUser(client2);
+  await db.query('select public.submit_agreement_review($1, $2::jsonb, $3)', [
+    agreement6, JSON.stringify({rating: 2}), ''
+  ]);
+  await setUser(developer2);
+  const {rows: developerAfterMutual} = await db.query(
+    'select public.get_my_agreement_review_state($1) as data', [agreement6]);
+  assert.equal(developerAfterMutual[0].data.ownRating, 3);
+  assert.equal(developerAfterMutual[0].data.counterpartRating, 2);
 });

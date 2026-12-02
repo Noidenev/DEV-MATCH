@@ -18,6 +18,21 @@
   const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   const initials=name=>(String(name||'').match(/\b\p{L}/gu)||[]).slice(0,2).join('').toUpperCase()||'CL';
   const formatCompact=value=>new Intl.NumberFormat('en-US',{notation:'compact',maximumFractionDigits:1}).format(value).replace('K','k');
+  const reviewDateLabel=value=>{
+    if(typeof value!=='string'||!value)return '';
+    const date=new Date(`${value.slice(0,10)}T00:00:00`);
+    return Number.isNaN(date.getTime())?'':date.toLocaleDateString('en-US',{year:'numeric',month:'short',day:'numeric'});
+  };
+  const reviewTimelineLabel=review=>{
+    const started=reviewDateLabel(review.projectStartedAt);
+    const completed=reviewDateLabel(review.projectCompletedAt);
+    return [started?`Started ${started}`:'',completed?`Completed ${completed}`:''].filter(Boolean).join(' · ');
+  };
+  const reviewRatingHtml=review=>{
+    const rating=Number(review.rating);
+    const rounded=Math.round(rating);
+    return `<span class="review-rating" aria-label="${rating.toFixed(1)} out of 5"><span aria-hidden="true">${'★'.repeat(rounded)}${'☆'.repeat(5-rounded)}</span><small>${rating.toFixed(1)} / 5</small></span>`;
+  };
   const whatsappIconSvg='<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path transform="translate(3.6 3.6) scale(.7)" d="M17.5 14.4c-.3-.1-1.8-.9-2.1-1-.3-.1-.5-.1-.7.1s-.8 1-.9 1.2c-.2.2-.4.2-.7.1s-1.3-.5-2.5-1.5c-.9-.8-1.5-1.8-1.7-2.1-.2-.3 0-.5.1-.7.1-.1.3-.3.4-.5.1-.2.2-.3.3-.5s0-.4-.1-.5c-.1-.1-.7-1.7-1-2.3-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.6.1-.9.4s-1.2 1.2-1.2 2.9 1.2 3.4 1.4 3.6c.2.2 2.4 3.7 5.8 5.1 3.4 1.4 3.4.9 4 .9.6 0 2-.8 2.3-1.6.3-.8.3-1.5.2-1.6-.1-.1-.3-.2-.6-.3z" fill="currentColor"/></svg>';
 
   function showUnavailable(message){
@@ -298,9 +313,9 @@
       return;
     }
     const count=summary.reviewCount;
-    const ratingLabel=count===0?'Belum ada rating':count<3?'New':`★ ${summary.overallRating.toFixed(1)}`;
+    const ratingLabel=count===0?'-':count<3?'New':`★ ${summary.overallRating.toFixed(1)}`;
     setText('statRating',count<3?ratingLabel:`★ ${summary.overallRating.toFixed(1)}`);
-    setText('statReviews',count?`from ${count} reviews`:'no reviews yet');
+    setText('statReviews',count?`from ${count} reviews`:'-');
     renderOverviewStatistics({rating:count<3?ratingLabel:summary.overallRating.toFixed(1)});
     const criterionRows=[
       ['Clarity of the brief',summary.criteria.clarityOfBrief],
@@ -315,10 +330,11 @@
         ['Responsiveness',review.criteria.responsiveness],
         ['Respecting the agreed scope',review.criteria.respectingScope]
       ].filter(([,value])=>value!==null);
+      const projectTimeline=reviewTimelineLabel(review);
       const actions=window.DEVMATCH_PROFILE_REVIEW_ACTIONS?.render(review,isOwnProfile);
-      return `<article class="review-item"><span class="review-avatar">${escapeHtml(review.reviewerInitials||initials(review.reviewerName))}</span><div class="review-copy"><h3>${escapeHtml(review.reviewerName)}</h3><small>${escapeHtml(review.projectTitle||'Completed project')}</small>${review.text?`<p>${escapeHtml(review.text)}</p>`:''}${details.length?`<small>${details.map(([label,value])=>`${label}: ${value}`).join(' · ')}</small>`:''}${review.reply?`<p class="review-reply"><strong>Response:</strong> ${escapeHtml(review.reply)}</p>`:''}${actions||''}</div><span class="review-rating">${review.rating.toFixed(1)} / 5</span></article>`;
+      return `<article class="review-item"><span class="review-avatar">${escapeHtml(review.reviewerInitials||initials(review.reviewerName))}</span><div class="review-copy"><h3>${escapeHtml(review.reviewerName)}</h3><small>${escapeHtml(review.projectTitle||'Completed project')}</small>${projectTimeline?`<small>${escapeHtml(projectTimeline)}</small>`:''}${review.text?`<p>${escapeHtml(review.text)}</p>`:''}${details.length?`<small>${details.map(([label,value])=>`${label}: ${value}`).join(' · ')}</small>`:''}${review.reply?`<p class="review-reply"><strong>Response:</strong> ${escapeHtml(review.reply)}</p>`:''}${actions||''}</div>${reviewRatingHtml(review)}</article>`;
     }).join('');
-    document.getElementById('reviewList').innerHTML=`${criteriaSummary}${items||'<p class="empty-state">Belum ada rating.</p>'}`;
+    document.getElementById('reviewList').innerHTML=`${criteriaSummary}${items||'<p class="empty-state">-</p>'}`;
   }
 
   function activateTab(button,focus){

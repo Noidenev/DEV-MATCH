@@ -27,12 +27,16 @@ test('mobile bottom navigation animates from the previous tab after page navigat
 });
 
 test('mobile bottom navigation only hides in response to user scroll input',()=>{
-  assert.match(source,/window\.matchMedia\('\(orientation: portrait\)'\)/);
+  assert.match(source,/window\.matchMedia\('\(orientation: portrait\), \(max-width: 820px\)'\)/);
   assert.match(source,/window\.addEventListener\('wheel'/);
   assert.match(source,/window\.addEventListener\('touchmove'/);
   assert.match(source,/window\.addEventListener\('keydown'/);
   assert.match(source,/performance\.now\(\) > scrollIntent\.expiresAt \|\| scrollIntent\.direction !== nextDirection/);
   assert.match(source,/function setMobileBottomNavigationHidden/);
+});
+
+test('narrow landscape viewports use mobile navigation and keep the brand in the header',()=>{
+  assert.match(source,/window\.matchMedia\('\(min-width: 821px\) and \(orientation: landscape\)'\)/);
 });
 
 test('desktop Messages navigation is active on chat without changing the mobile return tab',()=>{

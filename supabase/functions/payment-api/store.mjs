@@ -14,7 +14,7 @@ export function supabasePaymentStore(url, key, request = fetch) {
     const response = await request(new URL(path, url), {...options, signal: AbortSignal.timeout(8000)});
     if (!response.ok) {
       console.error('Payment database request failed', response.status, path.split('?')[0]);
-      throw new PaymentError(502, 'Database pembayaran belum dapat digunakan.');
+      throw new PaymentError(502, 'The payment database is temporarily unavailable.');
     }
     return response.json();
   }
@@ -31,7 +31,7 @@ export function supabasePaymentStore(url, key, request = fetch) {
         headers: {apikey: key, Authorization: authorization}, signal: AbortSignal.timeout(8000)
       });
       if (response.status === 401 || response.status === 403) return null;
-      if (!response.ok) throw new PaymentError(502, 'Sesi login Supabase tidak dapat diverifikasi.');
+      if (!response.ok) throw new PaymentError(502, 'The Supabase login session could not be verified.');
       return (await response.json()).id || null;
     },
     context(user, ref) {
@@ -44,6 +44,16 @@ export function supabasePaymentStore(url, key, request = fetch) {
         rpc('payment_agreement_review_rooms', {p_user: user})
       ]);
       return [...projects, ...agreements];
+    },
+    async agreementRatingState(user, agreementId) {
+      const states = await rpc('get_agreement_proposal_rating_states', {
+        p_agreement_ids: [agreementId],
+        p_viewer_id: user
+      });
+      if (!states || typeof states !== 'object' || !Object.hasOwn(states, agreementId)) {
+        throw new PaymentError(502, 'The project rating status could not be loaded.');
+      }
+      return states[agreementId];
     },
     save(ref, version, state, orderId = null) {
       if (ref.agreementId) {

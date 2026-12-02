@@ -105,45 +105,65 @@ test('Client DP checkout embeds Snap in the existing payment dialog',()=>{
   assert.match(html,/id="roomPaymentSnapEmbed"/);
   assert.match(html,/data-checkout-continue>Pay now/);
   assert.match(payment,/if \(\['DP', 'REMAINING'\]\.includes\(action\) && !fields\.confirmed && isAgreementContext\(\)\)\s*\{\s*showCheckoutConfirmation\(action\)/);
-  assert.match(payment,/snap\.embed\(created\.snapToken, \{\s*embedId: 'roomPaymentSnapEmbed'/);
+  assert.match(payment,/snap\.embed\(checkout\.token, \{embedId: snapEmbed\.id,[\s\S]*?onSuccess: refresh, onPending: refresh, onError: refresh, onClose: refresh/);
   assert.match(payment,/script\.dataset\.clientKey = clientKey/);
-  assert.match(payment,/onSuccess: \(\) => \{ void refreshDpStatus/);
-  assert.match(payment,/onPending: \(\) => \{ void refreshDpStatus/);
-  assert.match(payment,/onError: \(\) => \{ void refreshDpStatus/);
-  assert.match(payment,/onClose: \(\) => \{ void refreshDpStatus/);
-  assert.match(payment,/window\.setInterval\(\(\) => \{[\s\S]*?refreshDpStatus\(dpStatusPayment\)[\s\S]*?\}, 5000\)/);
-  assert.match(payment,/window\.addEventListener\('focus',[\s\S]*?refreshDpStatus\(dpStatusPayment\)/);
-  assert.match(payment,/window\.dispatchEvent\(new CustomEvent\('devmatch:dp-payment-status'/);
-  assert.match(payment,/refreshAgreementRoom\(roomKey\)/);
-  assert.match(payment,/window\.DEVMATCH_PUBLIC_CONFIG\?\.midtransPaymentsEnabled === true/);
+  assert.match(payment,/startCheckoutPolling\(\{key, agreementId, orderId: checkout\.orderId, kind: action\}, \{active: true\}\)/);
+  assert.match(payment,/window\.setInterval\(\(\) => \{\s*if \(document\.visibilityState !== 'visible'\) return;\s*checkoutPolls\.forEach\(paymentState => void refreshCheckoutPayment\(paymentState\)\)/);
+  assert.match(payment,/window\.addEventListener\('focus',[\s\S]*?checkoutPolls\.forEach\(payment => void refreshCheckoutPayment\(payment\)/);
+  assert.match(payment,/checkout expires in 10 minutes and you can retry/i);
+  assert.match(payment,/window\.dispatchEvent\(new CustomEvent\('devmatch:agreement-payment-status'/);
+  assert.match(payment,/refreshAgreementRoom\(key\)/);
+  assert.match(payment,/checkoutConfigured/);
   assert.doesNotMatch(payment,/request\(key, 'demo-payment'/);
   assert.match(payment,/Demo only\. No real money is charged/);
   assert.match(payment,/snap\.embed\(checkout\.token, \{embedId: snapEmbed\.id/);
-  assert.match(payment,/const checkoutDuration = embeddedCheckoutAvailable \? '48 hours' : '10 minutes'/);
+  assert.doesNotMatch(payment,/48 hours/);
   assert.match(html,/id="roomPaymentDemoGuide"[\s\S]*?https:\/\/simulator\.sandbox\.midtrans\.com\/bca\/va\/index/);
   assert.match(html,/id="roomPaymentCheckoutNote"/);
   assert.match(html,/id="roomPaymentSnapStatus" role="status" aria-live="polite"/);
-  assert.match(payment,/params\.searchParams\.get\('paymentId'\)[\s\S]*?params\.searchParams\.get\('paymentOrderId'\)[\s\S]*?startDpStatusPolling/);
-  assert.match(payment,/openAgreement\(\{[\s\S]*?title: proposal\?\.terms\?\.projectName\s*\}\);/);
+  assert.doesNotMatch(payment,/startDpStatusPolling|paymentOrderId|paymentId/);
+  assert.match(payment,/function openAgreement\(agreement, \{action = null, operation = 'snapshot'\} = \{\}\)/);
   assert.doesNotMatch(html,/roomPaymentSnapDialog|id="roomPaymentSnap"/);
+  assert.match(html,/<dialog id="roomPaymentDialog"[^>]*lang="en"/);
+  assert.doesNotMatch(payment,/window\.open\(|window\.location\.(assign|replace)|redirectUrl|checkoutUrl/);
 });
 
 test('Proposal card refreshes from verified payment updates and participant-scoped Realtime',()=>{
   const chat=fs.readFileSync('assets/js/chat.js','utf8');
-  assert.match(chat,/window\.addEventListener\('devmatch:dp-payment-status', event => \{\s*refreshVisibleProposalAgreement\(event\.detail\?\.agreementId\)/);
-  assert.match(chat,/table: 'payments'[\s\S]*?refreshVisibleProposalAgreement\(payment\.agreement_id\)/);
+  const payment=fs.readFileSync('assets/js/chat-payment.js','utf8');
+  const api=fs.readFileSync('supabase/functions/chat-api/index.ts','utf8');
+  assert.match(chat,/window\.addEventListener\('devmatch:agreement-payment-status', \(\{detail\}\) => \{/);
+  assert.match(chat,/Object\.assign\(agreement, updates\);\s*redrawProposalCard\(proposal\)/);
+  assert.match(payment,/window\.dispatchEvent\(new CustomEvent\('devmatch:agreement-payment-status'/);
+  assert.match(payment,/watchAgreementRealtime/);
+  assert.match(api,/payment_agreement_rooms[\s\S]*?get_agreement_proposal_rating_states/);
+  assert.doesNotMatch(chat,/table: 'payments'/);
   assert.match(chat,/async function loadMessages\(conversationId\)[\s\S]*?renderMessagesThread\(\)/);
-  assert.doesNotMatch(chat,/devmatch:dp-payment-status[\s\S]*?dp_payment_status\s*=/);
 });
 
-test('Legacy project checkout continues to preserve its new-tab behavior',()=>{
+test('Completed proposal cards keep rating private until publication and show released funds',()=>{
+  const chat=fs.readFileSync('assets/js/chat.js','utf8');
+  const ratingMigration=fs.readFileSync('supabase/migrations/202612020002_legacy_room_rating_windows.sql','utf8');
+  assert.match(chat,/ratingState === 'other_submitted'[\s\S]*?has submitted a review/);
+  assert.match(chat,/ratingState === 'submitted'[\s\S]*?Your rating:/);
+  assert.match(chat,/ratingState === 'published'[\s\S]*?rating\.ratings\?\.client[\s\S]*?rating\.ratings\?\.developer/);
+  assert.match(chat,/Funds released: \$\{formatProposalAmount\(remaining\)\} has been released to you/);
+  assert.match(ratingMigration,/'other_submitted'[\s\S]*?'published'[\s\S]*?counterpartRating/);
+  assert.match(ratingMigration,/case when v_other_review\.status = 'published' then v_other_review\.comment else null end/);
+});
+
+test('Progress limit errors are English and rendered in the progress dialog',()=>{
+  const state=fs.readFileSync('supabase/functions/payment-api/state.mjs','utf8');
+  const chat=fs.readFileSync('assets/js/chat.js','utf8');
+  const html=fs.readFileSync('devmatch-chat.html','utf8');
+  assert.match(state,/You have reached the maximum number of progress updates for this project\./);
+  assert.match(chat,/setProgressStatus\(error\.message \|\| 'Progress could not be submitted\. Please try again\.'/);
+  assert.match(html,/<p id="proposalProgressStatus"[^>]*role="status"[^>]*hidden><\/p>/);
+});
+
+test('Payment checkout has no redirect, new-tab flow, or legacy return URL handling',()=>{
   const payment=fs.readFileSync('assets/js/chat-payment.js','utf8');
-  assert.match(payment,/window\.open\('about:blank', '_blank'\)[\s\S]*?await request\(key, 'checkout'/);
-  assert.match(payment,/checkoutTab\.opener = null/);
-  assert.match(payment,/checkoutTab\.location\.replace\(target\.href\)/);
-  assert.match(payment,/link\.href = target\.href;\s*link\.target = '_blank';\s*link\.rel = 'noopener noreferrer'/);
-  assert.match(payment,/if \(!checkoutOpened && checkoutTab && !checkoutTab\.closed\) checkoutTab\.close\(\)/);
-  assert.doesNotMatch(payment,/(?<!checkoutTab\.)location\.(assign|replace)\(target\.href\)/);
+  assert.doesNotMatch(payment,/window\.open\(|checkoutTab|window\.location\.(assign|replace)|redirectUrl|paymentAgreement|paymentProject/);
 });
 
 test('Agreement actions reuse the proposal details popup and print its proposal terms',()=>{

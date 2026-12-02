@@ -18,6 +18,28 @@ const proposal = {
   revisions: 'One', duration: 'Two weeks', total: 100001, dpPercent: 25
 };
 
+test('Agreement payment snapshots include the viewer-specific rating state', async () => {
+  const {paymentService} = await import('../supabase/functions/payment-api/service.mjs');
+  const ratingState = {state: 'other_submitted', canReview: true, counterpartSubmitted: true};
+  const state = {
+    room: {timelineVersion: 2, project: 'COMPLETED', escrow: 'RELEASED',
+      proposal: {}, ratings: {client: null, developer: null}},
+    payments: [], ledger: [], events: []
+  };
+  const store = {
+    context: async () => ({role: 'client', version: 1, state}),
+    processDue: async () => {},
+    agreementRatingState: async (user, id) => {
+      assert.equal(user, client);
+      assert.equal(id, agreementId);
+      return ratingState;
+    }
+  };
+  const service = paymentService(store, {configured: true});
+  const snapshot = await service.handle(client, {operation: 'snapshot', agreementId});
+  assert.deepEqual(snapshot.room.ratingState, ratingState);
+});
+
 async function fixture(t) {
   const db = new PGlite();
   t.after(() => db.close());
@@ -95,28 +117,20 @@ async function fixture(t) {
   const {paymentService} = await import('../supabase/functions/payment-api/service.mjs');
   const key = 'SB-Mid-server-fixture';
   const orders = new Map();
-  const gateway = sandboxGateway({serverKey: key, clientKey: 'Mid-client-fixture', returnOrigin: 'https://devm4tch.vercel.app',
+  const gateway = sandboxGateway({serverKey: key, clientKey: 'Mid-client-fixture',
     request: async (url, options) => {
       assert.equal(options.headers.Authorization, 'Basic ' + Buffer.from(key + ':').toString('base64'));
       if (options.method === 'POST') {
         const {transaction_details, callbacks, expiry, page_expiry} = JSON.parse(options.body);
+        assert.equal(callbacks, undefined);
         assert.deepEqual(page_expiry, {duration: 10, unit: 'minute'});
         assert.equal(expiry.duration, 10);
         assert.equal(expiry.unit, 'minute');
         assert.match(expiry.start_time, /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d \+0700$/);
         const {order_id, gross_amount} = transaction_details;
-        const finish = new URL(callbacks.finish);
-        assert.equal(finish.origin, 'https://devm4tch.vercel.app');
-        assert.equal(finish.searchParams.get('conversation'), conversationId);
-        if (finish.searchParams.get('paymentAgreement')) {
-          assert.equal(finish.searchParams.get('paymentAgreement'), agreementId);
-          assert.equal(finish.searchParams.has('paymentProject'), false);
-        } else {
-          assert.equal(finish.searchParams.get('paymentProject'), projectId);
-        }
         assert.ok(!orders.has(order_id), 'order must be created once');
         orders.set(order_id, {order_id, gross_amount: gross_amount + '.00'});
-        return Response.json({token: order_id, redirect_url: 'https://app.sandbox.midtrans.com/snap/v3/redirection/' + order_id});
+        return Response.json({token: order_id});
       }
       const id = new URL(url).pathname.split('/')[2];
       const order = orders.get(id);
@@ -186,6 +200,7 @@ test('Expired Snap sessions can be retried while a pending payment keeps its ord
 
   const legacy = await store.state(ref);
   const legacyOrder = legacy.state.payments[1];
+  legacyOrder.checkoutUrl = `https://app.sandbox.midtrans.com/snap/v3/redirection/${second.token}`;
   legacyOrder.snapCreatedAt = Date.now() - 11 * 60_000;
   delete legacyOrder.snapExpiresAt;
   delete legacyOrder.snapToken;
@@ -214,7 +229,8 @@ test('Snap checkout verifies authoritative status and records ledger once on con
   assert.equal(orders.size, 1);
   const checkout = await handle(client, 'checkout', {kind: 'DP'});
   const [dp] = orders.values();
-  assert.match(checkout.redirectUrl, /app\.sandbox\.midtrans\.com/);
+  assert.equal(checkout.redirectUrl, undefined);
+  assert.deepEqual(Object.keys(checkout).sort(), ['clientKey', 'kind', 'orderId', 'token']);
   assert.equal(checkout.token, dp.order_id);
   assert.equal(checkout.clientKey, 'Mid-client-fixture');
   assert.equal(dp.gross_amount, '25001.00');
@@ -271,10 +287,10 @@ test('accepted project agreements use the proposal terms for sandbox payments an
   await assert.rejects(handle(developer, 'checkout', {kind: 'DP'}), {status: 403});
 
   const checkout = await handle(client, 'checkout', {kind: 'DP'});
-  assert.match(checkout.redirectUrl, /app\.sandbox\.midtrans\.com/);
+  assert.equal(checkout.redirectUrl, undefined);
   const [dpOrder] = orders.values();
   assert.equal(dpOrder.gross_amount, '25000.00');
-  assert.equal((await handle(client, 'checkout', {kind: 'DP'})).redirectUrl, checkout.redirectUrl);
+  assert.equal((await handle(client, 'checkout', {kind: 'DP'})).token, checkout.token);
   await assert.rejects(handle(client, 'checkout', {kind: 'REMAINING'}), {status: 409});
   dpOrder.transaction_status = 'settlement';
   await service.webhook(event(dpOrder));
@@ -384,7 +400,7 @@ test('accepted project agreements use the proposal terms for sandbox payments an
   const balanceCheckout = await handle(client, 'checkout', {kind: 'REMAINING'});
   const balanceOrder = [...orders.values()][1];
   assert.equal(balanceOrder.gross_amount, '75000.00');
-  assert.match(balanceCheckout.redirectUrl, /app\.sandbox\.midtrans\.com/);
+  assert.equal(balanceCheckout.redirectUrl, undefined);
   balanceOrder.transaction_status = 'settlement';
   await service.webhook(event(balanceOrder));
   const remainingPaid = await handle(developer, 'snapshot');
@@ -484,7 +500,7 @@ test('agreement review and handover deadlines advance once and release only the 
 
   const checkout = await handle(client, 'checkout', {kind: 'DP'});
   const [dpOrder] = orders.values();
-  assert.ok(checkout.redirectUrl);
+  assert.ok(checkout.token);
   dpOrder.transaction_status = 'settlement';
   await service.webhook(event(dpOrder));
   await apply(developer, 'progress', {title: 'Milestone', notes: 'Ready for review.'});

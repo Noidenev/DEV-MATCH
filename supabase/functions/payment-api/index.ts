@@ -9,14 +9,13 @@ const store = supabaseUrl && serviceKey ? supabasePaymentStore(supabaseUrl, serv
 const gateway = sandboxGateway({
   serverKey: Deno.env.get('MIDTRANS_SERVER_KEY'),
   clientKey: Deno.env.get('MIDTRANS_CLIENT_KEY'),
-  signatureSecret: Deno.env.get('MIDTRANS_SIGNATURE_SECRET') || undefined,
-  returnOrigin: Deno.env.get('PAYMENT_RETURN_ORIGIN') || 'https://devm4tch.vercel.app'
+  signatureSecret: Deno.env.get('MIDTRANS_SIGNATURE_SECRET') || undefined
 });
 const service = store && paymentService(store, gateway);
 
 async function readBody(request: Request) {
   if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json') || !request.body) {
-    throw new PaymentError(415, 'Gunakan Content-Type application/json.');
+    throw new PaymentError(415, 'Use Content-Type application/json.');
   }
   const reader = request.body.getReader();
   const decoder = new TextDecoder();
@@ -28,7 +27,7 @@ async function readBody(request: Request) {
     size += value.length;
     if (size > 32768) {
       await reader.cancel();
-      throw new PaymentError(413, 'Ukuran permintaan terlalu besar.');
+      throw new PaymentError(413, 'The request body is too large.');
     }
     content += decoder.decode(value, {stream: true});
   }
@@ -37,7 +36,7 @@ async function readBody(request: Request) {
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new TypeError();
     return body;
   } catch {
-    throw new PaymentError(400, 'Data JSON tidak valid.');
+    throw new PaymentError(400, 'The JSON request body is invalid.');
   }
 }
 
@@ -47,20 +46,20 @@ Deno.serve(async request => {
   const webhook = new URL(request.url).pathname.endsWith('/payment-api/webhook');
   try {
     if (request.method === 'OPTIONS') return new Response(null, {status: cors ? 204 : 403, headers: cors || {}});
-    if (request.method !== 'POST') throw new PaymentError(405, 'Metode tidak tersedia.');
-    if (!store || !service) throw new PaymentError(503, 'Konfigurasi pembayaran belum tersedia.');
+    if (request.method !== 'POST') throw new PaymentError(405, 'This request method is not supported.');
+    if (!store || !service) throw new PaymentError(503, 'Payment configuration is unavailable.');
     if (webhook) {
       await service.webhook(await readBody(request));
       return jsonResponse({received: true}, 200, null);
     }
-    if (origin && !cors) throw new PaymentError(403, 'Origin pembayaran tidak diizinkan.');
+    if (origin && !cors) throw new PaymentError(403, 'This payment request origin is not allowed.');
     const user = await store.user(request.headers.get('authorization'));
-    if (!user) throw new PaymentError(401, 'Login ke DEV-MATCH untuk membuka pembayaran.');
+    if (!user) throw new PaymentError(401, 'Log in to DEV-MATCH to access payments.');
     const data = await service.handle(user, await readBody(request));
     return jsonResponse({data}, 200, cors);
   } catch (error) {
     if (error instanceof PaymentError) return jsonResponse({error: error.message}, error.status, cors);
     console.error('Payment API error', error instanceof Error ? error.name : typeof error);
-    return jsonResponse({error: 'Layanan pembayaran sedang mengalami gangguan.'}, 500, cors);
+    return jsonResponse({error: 'The payment service is temporarily unavailable.'}, 500, cors);
   }
 });

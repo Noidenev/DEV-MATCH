@@ -12,6 +12,21 @@
   const favoriteRemoveMessage=document.getElementById('favoriteRemoveMessage');
   const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   const initials=name=>(String(name||'').match(/\b\p{L}/gu)||[]).slice(0,2).join('').toUpperCase()||'DM';
+  const reviewDateLabel=value=>{
+    if(typeof value!=='string'||!value)return '';
+    const date=new Date(`${value.slice(0,10)}T00:00:00`);
+    return Number.isNaN(date.getTime())?'':date.toLocaleDateString('en-US',{year:'numeric',month:'short',day:'numeric'});
+  };
+  const reviewTimelineLabel=review=>{
+    const started=reviewDateLabel(review.projectStartedAt);
+    const completed=reviewDateLabel(review.projectCompletedAt);
+    return [started?`Started ${started}`:'',completed?`Completed ${completed}`:''].filter(Boolean).join(' · ');
+  };
+  const reviewRatingHtml=review=>{
+    const rating=Number(review.rating);
+    const rounded=Math.round(rating);
+    return `<span class="review-rating" aria-label="${rating.toFixed(1)} out of 5"><span aria-hidden="true">${'★'.repeat(rounded)}${'☆'.repeat(5-rounded)}</span><small>${rating.toFixed(1)} / 5</small></span>`;
+  };
   const compactOverviewCount=value=>value===null?'Unavailable':new Intl.NumberFormat('en-US',{notation:'compact',maximumFractionDigits:1}).format(value).replace('K','k');
   function safeExternalUrl(value){
     if(typeof value!=='string'||!value.trim())return null;
@@ -51,7 +66,7 @@
   let profileComments=[],profileCommentSort='newest';
   const expandedProfileCommentReplies=new Set();
   let profileDeveloperIdentity={};
-  let profileRating=null,profileRatingCount=0,profileRatingLabel='Belum ada rating',reviewsLoadFailed=false;
+  let profileRating=null,profileRatingCount=0,profileRatingLabel='-',reviewsLoadFailed=false;
   let activeFilter='All',activeQuery='';
   const filtersRoot=document.getElementById('portfolioFilters');
   const grid=document.getElementById('portfolioGrid');
@@ -238,7 +253,7 @@
           <footer class="project-footer portfolio-catalog-footer">
             <span class="developer-avatar">${escapeHtml(profileDeveloperIdentity.initials||'DM')}</span>
             <span class="developer-info"><b>${escapeHtml(profileDeveloperIdentity.name||'DEV-MATCH member')}</b><small>${escapeHtml(profileDeveloperIdentity.handle||'')}</small></span>
-            <span class="rating" aria-label="${reviewsLoadFailed?'Developer rating unavailable':profileRatingCount?`Developer rating ${profileRating.toFixed(1)} out of 5`:'Belum ada rating'}">${reviewsLoadFailed?'Unavailable':profileRatingCount<3?profileRatingLabel:`<span>★</span> ${profileRating.toFixed(1)}`}</span>
+            <span class="rating" aria-label="${reviewsLoadFailed?'Developer rating unavailable':profileRatingCount?`Developer rating ${profileRating.toFixed(1)} out of 5`:'No rating'}">${reviewsLoadFailed?'Unavailable':profileRatingCount<3?profileRatingLabel:`<span>★</span> ${profileRating.toFixed(1)}`}</span>
           </footer>
         </div>
       </article>`).join('');
@@ -338,10 +353,11 @@
         ['Communication',review.criteria.communication],
         ['Meeting the deadline',review.criteria.meetingDeadline]
       ].filter(([,value])=>value!==null);
+      const projectTimeline=reviewTimelineLabel(review);
       const actions=window.DEVMATCH_PROFILE_REVIEW_ACTIONS?.render(review,isOwnProfile);
-      return `<article class="review-item"><span class="review-avatar">${escapeHtml(review.reviewerInitials||'CL')}</span><div class="review-copy"><h3>${escapeHtml(review.reviewerName)}</h3><small>${escapeHtml(review.projectTitle||'Completed project')}</small>${review.deliveryBadge?`<p class="review-delivery-badge">${escapeHtml(review.deliveryBadge)}</p>`:''}${review.text?`<p>${escapeHtml(review.text)}</p>`:''}${details.length?`<small>${details.map(([label,value])=>`${label}: ${value}`).join(' · ')}</small>`:''}${review.reply?`<p class="review-reply"><strong>Response:</strong> ${escapeHtml(review.reply)}</p>`:''}${actions||''}</div><span class="review-rating" aria-label="${review.rating.toFixed(1)} out of 5">${review.rating.toFixed(1)} / 5</span></article>`;
+      return `<article class="review-item"><span class="review-avatar">${escapeHtml(review.reviewerInitials||'CL')}</span><div class="review-copy"><h3>${escapeHtml(review.reviewerName)}</h3><small>${escapeHtml(review.projectTitle||'Completed project')}</small>${projectTimeline?`<small>${escapeHtml(projectTimeline)}</small>`:''}${review.deliveryBadge?`<p class="review-delivery-badge">${escapeHtml(review.deliveryBadge)}</p>`:''}${review.text?`<p>${escapeHtml(review.text)}</p>`:''}${details.length?`<small>${details.map(([label,value])=>`${label}: ${value}`).join(' · ')}</small>`:''}${review.reply?`<p class="review-reply"><strong>Response:</strong> ${escapeHtml(review.reply)}</p>`:''}${actions||''}</div>${reviewRatingHtml(review)}</article>`;
     }).join('');
-    reviewsPanel.innerHTML=`${criteriaHtml}${reviewsHtml||'<p class="empty-state">Belum ada rating.</p>'}`;
+    reviewsPanel.innerHTML=`${criteriaHtml}${reviewsHtml||'<p class="empty-state">-</p>'}`;
   }
   function updateTabIndicator(button=document.querySelector('.portfolio-tabs .profile-tab.active')){
     const tabs=document.querySelector('.portfolio-tabs');
@@ -462,7 +478,7 @@
     document.getElementById('statViews').textContent=String(profileViews??'Unavailable');
     profileRatingCount=profileRatingSummary.reviewCount;
     profileRating=profileRatingSummary.overallRating;
-    profileRatingLabel=reviewsLoadFailed?'Unavailable':profileRatingCount===0?'Belum ada rating':profileRatingCount<3?'New':`★ ${profileRating.toFixed(1)}`;
+    profileRatingLabel=reviewsLoadFailed?'Unavailable':profileRatingCount===0?'-':profileRatingCount<3?'New':`★ ${profileRating.toFixed(1)}`;
     document.getElementById('statRating').textContent=reviewsLoadFailed?'—':profileRatingCount<3?profileRatingLabel:`★ ${profileRating.toFixed(1)}`;
     window.DEVMATCH_PROFILE_OVERVIEW.render(identity,{
       role:'developer',
@@ -481,7 +497,7 @@
     });
     document.getElementById('statReviewCount').textContent=reviewsLoadFailed
       ?'unable to load reviews'
-      :profileRatingCount?`from ${profileRatingCount} reviews`:'no reviews yet';
+      :profileRatingCount?`from ${profileRatingCount} reviews`:'-';
     renderProfileReviews(profileReviews,profileRatingSummary,reviewsLoadFailed,Boolean(user&&user.id===person.id));
     window.DEVMATCH_PROFILE_REVIEW_ACTIONS?.connect(reviewsPanel);
     document.getElementById('portfolioCount').textContent=String(projects.length);
