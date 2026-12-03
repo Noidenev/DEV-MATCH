@@ -128,6 +128,9 @@ async function fixture(t) {
   const legacyRoomMigration = readFileSync(join(__dirname,
     '../supabase/migrations/202612020002_legacy_room_rating_windows.sql'), 'utf8');
   await db.exec(legacyRoomMigration);
+  const authenticatedRatingMigration = readFileSync(join(__dirname,
+    '../supabase/migrations/202612020004_authenticated_proposal_rating_state.sql'), 'utf8');
+  await db.exec(authenticatedRatingMigration);
 
   const insertAgreement = async (id, conversationId, clientId, developerId, {
     state = completedState(), remainingStatus = 'paid'
@@ -173,6 +176,24 @@ test('Sandbox rating windows use completed room state without payment rows and b
     [agreement7]);
   assert.equal(new Date(unchangedWindow[0].opens_at).getTime(), new Date(originalWindow.opens_at).getTime());
   assert.equal(new Date(unchangedWindow[0].closes_at).getTime(), new Date(originalWindow.closes_at).getTime());
+});
+
+test('proposal rating state RPC accepts only the authenticated agreement participant', async t => {
+  const {db, setUser} = await fixture(t);
+  await setUser(client2);
+  await db.exec('set role authenticated');
+  try {
+    const {rows: state} = await db.query(
+      'select public.get_agreement_proposal_rating_states($1::uuid[], $2::uuid) as data',
+      [[agreement2], client2]);
+    assert.equal(state[0].data[agreement2].state, 'can_rate');
+
+    await assert.rejects(db.query(
+      'select public.get_agreement_proposal_rating_states($1::uuid[], $2::uuid)',
+      [[agreement2], developer1]), /Agreement participant access is required/i);
+  } finally {
+    await db.exec('reset role');
+  }
 });
 
 test('legacy reviews migrate without invented criteria and cannot be duplicated by an agreement review', async t => {

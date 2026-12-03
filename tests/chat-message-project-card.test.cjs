@@ -213,6 +213,8 @@ test('Chat composer sends a proposal and renders role-specific proposal cards',(
   assert.match(chat,/data-proposal-payment-action="\$\{value\}"/);
   assert.match(api,/const payments = Array\.isArray\(paymentState\?\.payments\)[\s\S]*?payments\.findLast\(payment => payment\.kind === 'DP'\)/);
   assert.match(api,/get_agreement_proposal_rating_states/);
+  assert.match(api,/function requestRpc\([\s\S]*?authorization \? \{Authorization: authorization\}/);
+  assert.match(api,/p_viewer_id: viewerId\s*\}, authorization\)/);
   assert.doesNotMatch(api,/from: 'payments'/);
   assert.match(chat,/proposalPaymentsButton && scope\.contains\(proposalPaymentsButton\)\)[\s\S]*?event\.preventDefault\(\);\s*event\.stopPropagation\(\);/);
   assert.match(chat,/openAgreement\(\{/);

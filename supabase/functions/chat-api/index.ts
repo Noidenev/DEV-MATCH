@@ -180,12 +180,12 @@ async function requestRows(supabaseUrl, serviceRoleKey, path, query, init = {}) 
   return rows;
 }
 
-async function requestRpc(supabaseUrl, serviceRoleKey, functionName, body) {
+async function requestRpc(supabaseUrl, serviceRoleKey, functionName, body, authorization = null) {
   const response = await fetch(
     `${supabaseUrl.replace(/\/$/, '')}/rest/v1/rpc/${functionName}`,
     {
       method: 'POST',
-      headers: supabaseHeaders(serviceRoleKey),
+      headers: supabaseHeaders(serviceRoleKey, authorization ? {Authorization: authorization} : {}),
       body: JSON.stringify(body)
     }
   );
@@ -195,7 +195,12 @@ async function requestRpc(supabaseUrl, serviceRoleKey, functionName, body) {
       throw new ChatApiError('The proposal details or status are no longer valid.', 400);
     }
     if (response.status === 403) {
-      throw new ChatApiError('You are not allowed to perform this proposal action.', 403);
+      throw new ChatApiError(
+        functionName === 'get_agreement_proposal_rating_states'
+          ? 'You are not allowed to view this proposal rating.'
+          : 'You are not allowed to perform this proposal action.',
+        403
+      );
     }
     if (response.status === 404) {
       throw new ChatApiError('Proposal not found.', 404);
@@ -494,7 +499,14 @@ function exposeProposal(row, agreement = null, paymentState = null, ratingState 
   };
 }
 
-async function getProposalDetailsByIds(supabaseUrl, serviceRoleKey, proposalIds, viewerId = null, sourceFilter = null) {
+async function getProposalDetailsByIds(
+  supabaseUrl,
+  serviceRoleKey,
+  proposalIds,
+  viewerId = null,
+  sourceFilter = null,
+  authorization = null
+) {
   const ids = [...new Set(proposalIds.filter(id =>
     typeof id === 'string' && UUID_PATTERN.test(id)
   ))];
@@ -523,7 +535,7 @@ async function getProposalDetailsByIds(supabaseUrl, serviceRoleKey, proposalIds,
       viewerId ? requestRpc(supabaseUrl, serviceRoleKey, 'get_agreement_proposal_rating_states', {
         p_agreement_ids: agreementIds,
         p_viewer_id: viewerId
-      }) : {}
+      }, authorization) : {}
     ])
     : [[], {}];
   const stateByAgreement = new Map(paymentRooms.map(paymentRoom => [
@@ -541,12 +553,14 @@ async function getProposalDetailsByIds(supabaseUrl, serviceRoleKey, proposalIds,
   }));
 }
 
-async function attachProposalDetails(messages, rows, supabaseUrl, serviceRoleKey, viewerId) {
+async function attachProposalDetails(messages, rows, supabaseUrl, serviceRoleKey, viewerId, authorization) {
   const proposalsById = await getProposalDetailsByIds(
     supabaseUrl,
     serviceRoleKey,
     rows.map(row => row.proposal_id).filter(Boolean),
-    viewerId
+    viewerId,
+    null,
+    authorization
   );
   return messages.map((message, index) => {
     const proposal = proposalsById.get(rows[index]?.proposal_id);
@@ -1268,7 +1282,7 @@ async function handleAction(body, user, keyring, supabaseUrl, serviceRoleKey, au
         throw new ChatApiError('Provide up to 25 proposal IDs.', 400);
       }
       const cards = await getProposalDetailsByIds(
-        supabaseUrl, serviceRoleKey, body.proposalIds, user.id, sourceFilter
+        supabaseUrl, serviceRoleKey, body.proposalIds, user.id, sourceFilter, authorization
       );
       return [...cards.values()].map(({id, status, agreement}) => ({id, status, agreement}));
     }
@@ -1319,7 +1333,7 @@ async function handleAction(body, user, keyring, supabaseUrl, serviceRoleKey, au
         messages, orderedRows, conversation, supabaseUrl, serviceRoleKey
       );
       return attachProposalDetails(
-        withProjectContexts, orderedRows, supabaseUrl, serviceRoleKey, user.id
+        withProjectContexts, orderedRows, supabaseUrl, serviceRoleKey, user.id, authorization
       );
     }
 
