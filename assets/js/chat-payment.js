@@ -24,6 +24,7 @@
   const ratingForm = document.getElementById('agreementRatingForm');
   const ratingTitle = document.getElementById('agreementRatingTitle');
   const ratingSubtitle = document.getElementById('agreementRatingSubtitle');
+  const ratingCounterpartReview = document.getElementById('agreementRatingCounterpartReview');
   const ratingStarsContainer = document.getElementById('agreementRatingStars');
   const ratingSelection = document.getElementById('agreementRatingSelection');
   const ratingCount = document.getElementById('agreementRatingCount');
@@ -44,6 +45,7 @@
   let nextGatewayRefresh = 0;
   let roomKey;
   let chatRoomKey;
+  let ratingLoadGeneration = 0;
   let agreementConversationId;
   let agreementProposalId;
   let progressReviewKey;
@@ -199,8 +201,8 @@
     DISPUTE_RESOLVED: 'Dispute resolved', DISPUTE_RELEASE_PENDING: 'Dispute payout processing'
   };
   const roleLabels = {client: 'Client', developer: 'Developer', reviewer: 'Dispute reviewer'};
-  const button = (action, label, primary = false, disabled = false) =>
-    `<button type="button" data-action="${action}" ${primary ? 'data-primary' : ''} ${disabled ? 'disabled' : ''}>${label}</button>`;
+  const button = (action, label, primary = false, disabled = false, className = '') =>
+    `<button type="button" data-action="${action}" ${primary ? 'data-primary' : ''} ${className ? `class="${className}"` : ''} ${disabled ? 'disabled' : ''}>${label}</button>`;
   const field = (name, label, multiline = false, required = true, value = '') =>
     `<label>${label}${multiline
       ? `<textarea name="${name}" rows="2" maxlength="2000" ${required ? 'required' : ''}></textarea>`
@@ -826,13 +828,16 @@
             <p class="agreement-inline-note">${ratingState.published
               ? 'Your review is published.'
               : `Published when ${safe(counterpartName)} rates too, or after the 14-day window.`}</p>
-            ${button('rate', 'Rating submitted', false, true)}
+            ${button('rate', 'Rating submitted', false, false, 'agreement-rating-submitted')}
           </div>`
         : canRate
-          ? `<div class="agreement-step-actions">${button('rate', 'Rate', true)}</div>`
+          ? `${counterpartReviewMarkup(ratingState, counterpartName)}
+            <div class="agreement-step-actions">${button('rate', 'Rate', true)}</div>`
           : ratingState.counterpartSubmitted && ratingState.counterpartPublished
             ? `<div class="agreement-rating-results">
                 <p>${safe(counterpartName)} rated ${safe(ownName)} · ${ratingStarsDisplay(ratingState.counterpartRating)}</p>
+                ${typeof ratingState.other?.feedback === 'string' && ratingState.other.feedback.trim()
+                  ? `<p>${safe(ratingState.other.feedback)}</p>` : ''}
                 <p class="agreement-inline-note">The review window has closed. No rating was submitted from your side.</p>
               </div>`
             : '';
@@ -946,6 +951,22 @@
     return `<span class="agreement-rating-stars-display" aria-label="${rating.toFixed(1)} out of 5">${'★'.repeat(rounded)}${'☆'.repeat(5 - rounded)}</span>`;
   }
 
+  function counterpartReviewMarkup(ratingState, counterpartName) {
+    if (!ratingState.counterpartSubmitted) return '';
+    const review = ratingState.other || {};
+    const rating = Number(review.rating ?? ratingState.counterpartRating);
+    const ratingLabel = Number.isFinite(rating) && rating >= 1 && rating <= 5
+      ? `${Number.isInteger(rating) ? rating : rating.toFixed(1)}/5`
+      : 'Rating submitted';
+    const feedback = typeof review.feedback === 'string' && review.feedback.trim()
+      ? safe(review.feedback)
+      : 'No written feedback.';
+    return `<div class="agreement-rating-results agreement-rating-counterpart-review">
+      <p>${safe(review.name || counterpartName)} rated you · ${ratingStarsDisplay(rating)} <strong>${ratingLabel}</strong></p>
+      <p>${feedback}</p>
+    </div>`;
+  }
+
   function updateRatingStars(group) {
     const selected = Number(group.querySelector('input:checked')?.value || 0);
     group.querySelectorAll('label').forEach((label, index) => {
@@ -959,22 +980,54 @@
 
   function openRatingDialog() {
     const {role, room} = snapshot || {};
-    if (!room || !['client', 'developer'].includes(role) || room.ratingState?.canReview !== true) return;
+    const ratingState = room?.ratingState || {};
+    const readOnly = ratingState.hasSubmitted === true;
+    if (!room || !['client', 'developer'].includes(role)
+      || (!readOnly && ratingState.canReview !== true)) return;
+    ratingDialog.classList.remove('agreement-rating-dialog--loading');
+    ratingDialog.removeAttribute('aria-busy');
     const proposal = room.proposal || {};
     const counterpart = role === 'client'
       ? room.developerName || room.developer?.displayName || agreementClientName || 'Developer'
       : room.clientName || agreementClientName || 'Client';
-    ratingTitle.textContent = 'Rate project';
+    ratingCounterpartReview.innerHTML = counterpartReviewMarkup(ratingState, counterpart);
+    ratingCounterpartReview.hidden = !ratingState.counterpartSubmitted;
+    const savedRating = Number(ratingState.mine?.rating ?? ratingState.ownRating);
+    const feedback = typeof ratingState.mine?.feedback === 'string' ? ratingState.mine.feedback : '';
+    const hasSavedRating = Number.isFinite(savedRating) && savedRating >= 1 && savedRating <= 5;
+    ratingTitle.textContent = readOnly ? 'Your submitted rating' : 'Rate project';
     ratingSubtitle.textContent = `${proposal.name || roomTitle} · ${counterpart}`;
     ratingForm.reset();
     ratingStarsContainer.innerHTML = ratingStars('rating', 'Overall rating');
+    const selectedRating = hasSavedRating
+      ? ratingStarsContainer.querySelector(`input[value="${Math.round(savedRating)}"]`)
+      : null;
+    if (selectedRating) selectedRating.checked = true;
+    ratingStarsContainer.querySelectorAll('input').forEach(input => { input.disabled = readOnly; });
+    const feedbackInput = ratingForm.querySelector('textarea[name="text"]');
+    feedbackInput.readOnly = readOnly;
+    feedbackInput.value = readOnly ? feedback : '';
     ratingSelection.textContent = 'Tap a star to rate';
     ratingSelection.classList.remove('is-error');
+    if (readOnly && selectedRating) {
+      updateRatingStars(ratingStarsContainer.querySelector('.agreement-rating-stars'));
+      ratingSelection.textContent = Number.isInteger(savedRating)
+        ? `${savedRating} out of 5`
+        : `${savedRating.toFixed(1)} out of 5`;
+    }
     ratingError.textContent = '';
     ratingError.hidden = true;
-    ratingCount.textContent = '0';
+    if (readOnly && !hasSavedRating) {
+      ratingError.textContent = 'Your submitted rating could not be loaded.';
+      ratingError.hidden = false;
+    }
+    ratingCount.textContent = String(readOnly ? feedback.length : 0);
+    ratingForm.querySelector('[data-rating-skip]').textContent = readOnly ? 'Close' : 'Skip for now';
+    ratingForm.querySelector('[type="submit"]').hidden = readOnly;
+    ratingDialog.classList.toggle('agreement-rating-dialog--readonly', readOnly);
     if (!ratingDialog.open) ratingDialog.showModal();
-    ratingStarsContainer.querySelector('input')?.focus();
+    if (readOnly) ratingForm.querySelector('[data-rating-skip]').focus();
+    else ratingStarsContainer.querySelector('input')?.focus();
   }
 
   function render() {
@@ -1389,6 +1442,7 @@
         } else if (initialAction === 'review-handover') {
           openHandoverReview();
         } else if (initialAction === 'rate') {
+          dialog.close();
           openRatingDialog();
         } else {
           const targetByAction = {
@@ -1820,7 +1874,7 @@
   window.setInterval(async () => {
     const timelineOpen = dialog.open &&
       (snapshot?.room?.timelineVersion === 2 || isAgreementContext());
-    const pendingPayment = snapshot?.payments.some(payment =>
+    const pendingPayment = snapshot?.payments?.some(payment =>
       ['PENDING', 'PROCESSING'].includes(payment.status));
     if (document.hidden || busy || !roomKey || (!timelineOpen && !pendingPayment)) return;
     const key = roomKey;
@@ -1929,7 +1983,7 @@
   });
   ratingForm.addEventListener('submit', event => {
     event.preventDefault();
-    if (busy) return;
+    if (busy || snapshot?.room?.ratingState?.hasSubmitted === true) return;
     const fields = Object.fromEntries(new FormData(ratingForm));
     const rating = Number(fields.rating);
     if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
@@ -1946,6 +2000,7 @@
     void perform('rate', fields);
   });
   ratingDialog.querySelector('[data-rating-skip]').addEventListener('click', () => ratingDialog.close());
+  ratingDialog.addEventListener('close', () => { ratingLoadGeneration += 1; });
   ratingDialog.addEventListener('click', event => {
     if (event.target !== ratingDialog) return;
     const rect = ratingDialog.getBoundingClientRect();
@@ -2035,6 +2090,61 @@
     progressReviewSnapshot = null;
   });
 
+  function showRatingLoading(agreementTitle, counterpartName) {
+    ratingTitle.textContent = 'Loading your rating…';
+    ratingSubtitle.textContent = `${agreementTitle} · ${counterpartName || 'Project participant'}`;
+    ratingForm.reset();
+    ratingStarsContainer.replaceChildren();
+    ratingSelection.textContent = 'Loading your rating…';
+    ratingSelection.classList.remove('is-error');
+    ratingCount.textContent = '0';
+    ratingError.textContent = '';
+    ratingError.hidden = true;
+    ratingForm.querySelector('textarea[name="text"]').readOnly = true;
+    ratingForm.querySelector('[data-rating-skip]').textContent = 'Close';
+    ratingForm.querySelector('[type="submit"]').hidden = true;
+    ratingDialog.classList.add('agreement-rating-dialog--readonly', 'agreement-rating-dialog--loading');
+    ratingDialog.setAttribute('aria-busy', 'true');
+    ratingDialog.showModal();
+  }
+
+  async function openAgreementRating({agreementId, key, title: agreementTitle, clientName}) {
+    if (!agreementId) return;
+    if (dialog.open) dialog.close();
+    closeOtherDialogs();
+    const generation = ++ratingLoadGeneration;
+    snapshot = undefined;
+    showRatingLoading(agreementTitle, clientName);
+    try {
+      const [workspaceRole, ratingState] = await Promise.all([
+        window.devMatchBackend.getWorkspaceRole(),
+        window.devMatchBackend.loadAgreementReviewState(agreementId)
+      ]);
+      const role = workspaceRole === 'client' ? 'client'
+        : ['dev', 'developer'].includes(workspaceRole) ? 'developer' : null;
+      if (!role) throw new Error('Your account role could not be determined.');
+      if (generation !== ratingLoadGeneration || roomKey !== key || !ratingDialog.open) return;
+      snapshot = {
+        role,
+        room: {
+          proposal: {agreementId, name: agreementTitle},
+          ratingState,
+          ...(role === 'client' ? {developerName: clientName} : {clientName})
+        }
+      };
+      openRatingDialog();
+    } catch (cause) {
+      if (generation !== ratingLoadGeneration || roomKey !== key || !ratingDialog.open) return;
+      ratingDialog.classList.remove('agreement-rating-dialog--loading');
+      ratingDialog.removeAttribute('aria-busy');
+      ratingTitle.textContent = 'Rating unavailable';
+      ratingSelection.textContent = 'Unable to load your rating.';
+      ratingError.textContent = (cause instanceof Error && cause.message)
+        || 'The rating could not be loaded. Please try again.';
+      ratingError.hidden = false;
+    }
+  }
+
   function openAgreement(agreement, {action = null, operation = 'snapshot'} = {}) {
     if (!agreement?.id) return;
     roomKey = JSON.stringify({agreementId: agreement.id});
@@ -2042,6 +2152,15 @@
     agreementProposalId = agreement.proposalId || null;
     roomTitle = agreement.title || agreement.terms?.projectName || 'Project agreement';
     agreementClientName = agreement.clientName || '';
+    if (action === 'rate') {
+      void openAgreementRating({
+        agreementId: agreement.id,
+        key: roomKey,
+        title: roomTitle,
+        clientName: agreementClientName
+      });
+      return;
+    }
     openPayments(operation, action);
   }
 

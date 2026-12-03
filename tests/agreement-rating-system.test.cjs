@@ -131,6 +131,9 @@ async function fixture(t) {
   const authenticatedRatingMigration = readFileSync(join(__dirname,
     '../supabase/migrations/202612020004_authenticated_proposal_rating_state.sql'), 'utf8');
   await db.exec(authenticatedRatingMigration);
+  const counterpartRatingMigration = readFileSync(join(__dirname,
+    '../supabase/migrations/202612030001_reveal_counterpart_rating_after_submission.sql'), 'utf8');
+  await db.exec(counterpartRatingMigration);
 
   const insertAgreement = async (id, conversationId, clientId, developerId, {
     state = completedState(), remainingStatus = 'paid'
@@ -380,7 +383,7 @@ test('agreement reviews stay private until mutual submission, then aggregate and
   assert.equal(disputeReviewState[0].data.reason, 'Rating is available after the project is completed.');
 });
 
-test('single-star reviews are private until mutual submission and expose project dates on both profiles', async t => {
+test('submitted reviews are visible to the counterpart immediately but stay private on profiles until publication', async t => {
   const {db, setUser, insertAgreement, completedState} = await fixture(t);
   const clientFirstState = completedState();
   clientFirstState.room.proposal.name = 'Single star client first';
@@ -396,6 +399,8 @@ test('single-star reviews are private until mutual submission and expose project
   const {rows: clientPrivateState} = await db.query(
     'select public.get_my_agreement_review_state($1) as data', [agreement5]);
   assert.equal(clientPrivateState[0].data.ownRating, 5);
+  assert.equal(clientPrivateState[0].data.mine.rating, 5);
+  assert.equal(clientPrivateState[0].data.mine.feedback, 'Excellent collaboration');
   assert.equal(clientPrivateState[0].data.counterpartRating, null);
   assert.equal(clientPrivateState[0].data.published, false);
 
@@ -404,11 +409,15 @@ test('single-star reviews are private until mutual submission and expose project
     'select public.get_my_agreement_review_state($1) as data', [agreement5]);
   assert.equal(developerPrivateState[0].data.canReview, true);
   assert.equal(developerPrivateState[0].data.counterpartSubmitted, true);
-  assert.equal(developerPrivateState[0].data.counterpartRating, null);
+  assert.equal(developerPrivateState[0].data.counterpartRating, 5);
   assert.equal(developerPrivateState[0].data.counterpartReviewerName, 'Client Two');
-  assert.equal(developerPrivateState[0].data.other.rating, null);
-  assert.equal(developerPrivateState[0].data.other.feedback, null);
+  assert.equal(developerPrivateState[0].data.other.rating, 5);
+  assert.equal(developerPrivateState[0].data.other.feedback, 'Excellent collaboration');
   assert.equal(developerPrivateState[0].data.other.published, false);
+  const {rows: privateDeveloperReviews} = await db.query(
+    "select project_title from public.get_profile_reviews_with_timeline($1, 'developer') where project_title = $2",
+    [developer2, 'Single star client first']);
+  assert.deepEqual(privateDeveloperReviews, []);
   await db.query('select public.submit_agreement_review($1, $2::jsonb, $3)', [
     agreement5, JSON.stringify({rating: 4}), 'Great communication'
   ]);
@@ -453,14 +462,15 @@ test('single-star reviews are private until mutual submission and expose project
   await insertAgreement(agreement6, conversation2, client2, developer2, {state: developerFirstState});
   await setUser(developer2);
   await db.query('select public.submit_agreement_review($1, $2::jsonb, $3)', [
-    agreement6, JSON.stringify({rating: 3}), ''
+    agreement6, JSON.stringify({rating: 3}), 'Clear communication'
   ]);
   await setUser(client2);
   const {rows: clientAfterDeveloperFirst} = await db.query(
     'select public.get_my_agreement_review_state($1) as data', [agreement6]);
   assert.equal(clientAfterDeveloperFirst[0].data.canReview, true);
   assert.equal(clientAfterDeveloperFirst[0].data.counterpartSubmitted, true);
-  assert.equal(clientAfterDeveloperFirst[0].data.counterpartRating, null);
+  assert.equal(clientAfterDeveloperFirst[0].data.counterpartRating, 3);
+  assert.equal(clientAfterDeveloperFirst[0].data.other.feedback, 'Clear communication');
   await setUser(client2);
   await db.query('select public.submit_agreement_review($1, $2::jsonb, $3)', [
     agreement6, JSON.stringify({rating: 2}), ''

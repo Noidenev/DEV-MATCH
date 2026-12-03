@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/css/dashboard.css?v=20261126-rebase-merge-v1">
-  <link rel="stylesheet" href="assets/css/chat.css?v=20261127-proposal-dialogs-v2">
-  <link rel="stylesheet" href="assets/css/chat-payment.css?v=20261202-single-star-rating-v1">
+  <link rel="stylesheet" href="assets/css/chat.css?v=20261203-counterpart-rating-v1">
+  <link rel="stylesheet" href="assets/css/chat-payment.css?v=20261203-counterpart-rating-v1">
   <link rel="stylesheet" href="assets/css/project-detail-popup.css?v=20261126-rebase-merge-v1">
   <link rel="stylesheet" href="assets/css/client-shell.css?v=20261126-rebase-merge-v1">
   <link rel="stylesheet" href="assets/css/mode-switch-animation.css?v=20261030-client-mode-route">
@@ -278,6 +278,7 @@
         </div>
       </header>
       <div class="agreement-rating-content">
+        <div id="agreementRatingCounterpartReview" class="agreement-rating-results agreement-rating-counterpart-review" hidden></div>
         <fieldset class="agreement-rating-overall">
           <legend>Overall rating</legend>
           <div id="agreementRatingStars"></div>
@@ -289,7 +290,7 @@
           <small><span id="agreementRatingCount">0</span> / 500</small>
         </label>
         <p class="agreement-rating-notice">
-          Reviews are published when both participants submit or after the 14-day window. You cannot edit a submitted review.
+          Reviews are published on profiles when both participants submit or after the 14-day window. You can see the other participant's review once they submit. Submitted reviews cannot be edited.
         </p>
         <p id="agreementRatingError" class="agreement-rating-error" role="alert" hidden></p>
       </div>
@@ -429,7 +430,7 @@
     </section>
   </dialog>
   <div id="proposalDetailsPrintContent" class="proposal-details-print-content"></div>
-  <script src="assets/js/chat-payment.js?v=20261202-single-star-rating-v1"></script>
+  <script src="assets/js/chat-payment.js?v=20261203-counterpart-rating-v2"></script>
   <dialog class="chat-proposal-dialog" id="proposeProjectDialog" aria-labelledby="proposeProjectTitle">
     <form class="chat-proposal-form" id="proposeProjectForm">
       <header class="chat-proposal-header">
@@ -603,7 +604,7 @@
     </form>
   </dialog>
   <script src="assets/js/chat-proposal-video.js?v=20261127-proposal-dialogs-v2"></script>
-  <script src="assets/js/chat.js?v=20261127-proposal-dialogs-v2"></script>
+  <script src="assets/js/chat.js?v=20261203-counterpart-rating-v1"></script>
   <script src="assets/js/project-detail-popup.js?v=20261126-rebase-merge-v1"></script>
   <script src="assets/js/nav-behavior.js?v=20261126-rebase-merge-v1"></script>
 </body>

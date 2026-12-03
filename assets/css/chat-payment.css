@@ -599,6 +599,12 @@
   color: #495160;
   cursor: default;
 }
+.room-payment-dialog--agreement .agreement-step-actions button.agreement-rating-submitted {
+  border-color: #e4e6e9;
+  background: #e4e6e9;
+  color: #495160;
+  cursor: pointer;
+}
 
 .agreement-sidebar { gap: 16px; }
 .agreement-summary-card { padding: 18px 17px; }
@@ -646,6 +652,8 @@
   background: #fafafa;
 }
 .agreement-rating-results p { margin: 0; color: #273448; font-size: 12px; line-height: 1.5; }
+.agreement-rating-counterpart-review { margin: 0 0 20px; }
+.agreement-rating-counterpart-review[hidden] { display: none; }
 .agreement-rating-stars-display { color: #111827; letter-spacing: 1px; white-space: nowrap; }
 
 @media (max-width: 700px) and (orientation: portrait) {
@@ -1689,14 +1697,14 @@
   position: fixed;
   inset: 0;
   display: flex;
-  width: min(920px, calc(100vw - 32px));
+  width: min(840px, calc(100vw - 32px));
   max-width: none;
-  max-height: min(90dvh, 720px);
+  max-height: min(88dvh, 680px);
   margin: auto;
   padding: 0;
   overflow: hidden;
   border: 0;
-  border-radius: 26px;
+  border-radius: 24px;
   background: #fff;
   color: #111827;
   font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -1711,11 +1719,11 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 38px 40px 0;
+  padding: 32px 32px 0;
 }
 .agreement-rating-dialog h2 { margin: 0; font-size: 28px; font-weight: 800; line-height: 1.35; }
 .agreement-rating-dialog header p { margin: 8px 0 0; color: #46566d; font-size: 18px; }
-.agreement-rating-content { min-height: 0; flex: 1; overflow-y: auto; padding: 28px 40px 20px; }
+.agreement-rating-content { min-height: 0; flex: 1; overflow-y: auto; padding: 24px 32px 18px; }
 .agreement-rating-overall {
   margin: 0;
   padding: 0;
@@ -1765,7 +1773,7 @@
 .agreement-rating-comment textarea {
   box-sizing: border-box;
   width: 100%;
-  min-height: 128px;
+  min-height: 112px;
   resize: vertical;
   padding: 14px 16px;
   border: 1px solid #aeb5c0;
@@ -1778,9 +1786,9 @@
 .agreement-rating-comment textarea::placeholder { color: #697386; opacity: 1; }
 .agreement-rating-comment small { color: #46566d; font-size: 16px; }
 .agreement-rating-notice {
-  margin: 18px 0 0;
+  margin: 16px 0 0;
   color: #46566d;
-  font-size: 17px;
+  font-size: 16px;
   line-height: 1.5;
 }
 .agreement-rating-error { margin: 9px 0 0; color: #b42318; font-size: 16px; }
@@ -1788,43 +1796,54 @@
 .agreement-rating-dialog > form > footer {
   display: flex;
   flex: none;
-  gap: 16px;
-  padding: 0 40px 38px;
+  gap: 12px;
+  padding: 0 32px 30px;
 }
 .agreement-rating-dialog footer button {
-  min-height: 72px;
+  min-height: 60px;
   flex: 1;
-  padding: 0 20px;
+  padding: 0 16px;
   border: 1px solid #111827;
-  border-radius: 15px;
+  border-radius: 13px;
   background: #fff;
   color: #111827;
   font: inherit;
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 700;
   cursor: pointer;
 }
 .agreement-rating-dialog footer button[data-primary] { border-color: #111827; background: #111827; color: #fff; }
 .agreement-rating-dialog footer button:disabled { opacity: .6; cursor: not-allowed; }
+.agreement-rating-dialog--readonly .agreement-rating-stars label { cursor: default; }
+.agreement-rating-dialog--readonly .agreement-rating-comment textarea {
+  background: #f8f9fb;
+  color: #46566d;
+  cursor: default;
+}
+.agreement-rating-dialog--loading .agreement-rating-stars,
+.agreement-rating-dialog--loading .agreement-rating-comment,
+.agreement-rating-dialog--loading .agreement-rating-notice { display: none; }
+.agreement-rating-dialog--loading .agreement-rating-overall { padding: 40px 0; }
+.agreement-rating-dialog--loading #agreementRatingSelection { margin: 0; text-align: center; }
 @media (max-width: 640px) {
   .agreement-rating-dialog[open] {
-    width: calc(100vw - 20px);
-    max-height: 92dvh;
-    border-radius: 19px;
+    width: calc(100vw - 28px);
+    max-height: 90dvh;
+    border-radius: 17px;
   }
-  .agreement-rating-dialog > form > header { padding: 25px 22px 0; }
+  .agreement-rating-dialog > form > header { padding: 22px 18px 0; }
   .agreement-rating-dialog h2 { font-size: 22px; }
   .agreement-rating-dialog header p { margin-top: 5px; font-size: 15px; }
-  .agreement-rating-content { padding: 20px 22px 16px; }
+  .agreement-rating-content { padding: 18px 18px 14px; }
   .agreement-rating-stars { gap: 12px; }
   .agreement-rating-stars label { width: 42px; height: 48px; }
   .agreement-rating-stars label span { font-size: 40px; }
   #agreementRatingSelection { font-size: 15px; }
   .agreement-rating-comment { margin-top: 16px; }
   .agreement-rating-comment > span { font-size: 16px; }
-  .agreement-rating-comment textarea { min-height: 110px; font-size: 15px; }
+  .agreement-rating-comment textarea { min-height: 100px; font-size: 15px; }
   .agreement-rating-comment small { font-size: 14px; }
   .agreement-rating-notice { margin-top: 14px; font-size: 14px; }
-  .agreement-rating-dialog > form > footer { gap: 10px; padding: 0 22px 24px; }
-  .agreement-rating-dialog footer button { min-height: 56px; padding: 0 10px; font-size: 14px; }
+  .agreement-rating-dialog > form > footer { gap: 8px; padding: 0 18px 20px; }
+  .agreement-rating-dialog footer button { min-height: 50px; padding: 0 8px; font-size: 13px; }
 }

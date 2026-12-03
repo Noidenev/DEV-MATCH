@@ -2729,6 +2729,27 @@ button.chat-attachment-card:hover {
   border-radius: 10px;
   background: #f8f9fb;
 }
+.chat-project-proposal-card > .chat-proposal-counterpart-rating {
+  display: grid;
+  gap: 5px;
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid #dfe3e9;
+  border-radius: 10px;
+  background: #f8f9fb;
+}
+.chat-proposal-counterpart-rating p {
+  margin: 0;
+  color: #343a46;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.chat-proposal-counterpart-rating p:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
 .chat-proposal-published-ratings p {
   display: flex;
   justify-content: space-between;
@@ -2827,6 +2848,18 @@ button.chat-attachment-card:hover {
 .chat-project-proposal-card > footer button:disabled {
   opacity: .55;
   cursor: wait;
+}
+
+.chat-project-proposal-card > footer > .chat-proposal-rating-submitted {
+  box-sizing: border-box;
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: 100%;
+  min-height: 42px;
+  border-color: #d6d9df;
+  background: #f0f1f3;
+  color: #737984;
+  cursor: pointer;
 }
 
 .chat-proposal-details-dialog {

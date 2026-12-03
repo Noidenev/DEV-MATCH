@@ -506,12 +506,13 @@
     const action = (label, value, primary = true) =>
       button(label, ` data-proposal-payments="${cardId}" data-proposal-payment-action="${value}"`, primary);
     const wait = label => `<span class="chat-proposal-card-wait">${escapeHtml(label)}</span>`;
-    const disabledAction = label => `<button type="button" disabled>${escapeHtml(label)}</button>`;
+    const disabledAction = (label, className = '') =>
+      `<button type="button"${className ? ` class="${className}"` : ''} disabled>${escapeHtml(label)}</button>`;
     const ratingText = value => {
       const score = Number(value);
       if (!Number.isFinite(score) || score < 1 || score > 5) return '';
       const filled = Math.round(score);
-      return `${'★'.repeat(filled)}${'☆'.repeat(5 - filled)} ${score.toFixed(1)}/5`;
+      return `${'★'.repeat(filled)}${'☆'.repeat(5 - filled)} ${score}/5`;
     };
     const actions = [];
     let status = 'Pending', tone = 'pending', note = '', reason = '', revisionSummary = '', extra = '', step = 0;
@@ -555,12 +556,19 @@
           actions.push(action('Rate', 'rate'));
         } else if (ratingState === 'other_submitted') {
           extra += `<p class="chat-proposal-rating-notice">${escapeHtml(counterpartName)} has submitted a review. Submit yours to publish both reviews.</p>`;
+          const counterpartRating = ratingText(rating.other?.rating ?? rating.counterpartRating);
+          const counterpartFeedback = typeof rating.other?.feedback === 'string'
+            ? rating.other.feedback.trim() : '';
+          extra += `<div class="chat-proposal-counterpart-rating">
+            <p><strong>${escapeHtml(counterpartName)} rated you</strong><span>${escapeHtml(counterpartRating || 'Rating submitted')}</span></p>
+            <p>${escapeHtml(counterpartFeedback || 'No written feedback.')}</p>
+          </div>`;
           actions.push(action('Rate', 'rate'));
         } else if (ratingState === 'submitted') {
           const mine = ratingText(rating.mine?.rating ?? ownRating);
           extra += `<p class="chat-proposal-own-rating">Your rating: ${escapeHtml(mine || 'Submitted')}</p>
             <p class="chat-proposal-rating-notice">Published when ${escapeHtml(counterpartName)} rates too, or after 14 days.</p>`;
-          actions.push(disabledAction('Rating submitted'));
+          actions.push(`<button type="button" class="chat-proposal-rating-submitted"${example ? '' : ` data-proposal-payments="${cardId}" data-proposal-payment-action="rate"`}>Rating submitted</button>`);
         } else if (ratingState === 'published') {
           const clientStars = ratingText(rating.ratings?.client);
           const developerStars = ratingText(rating.ratings?.developer);

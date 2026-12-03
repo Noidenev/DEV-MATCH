@@ -403,12 +403,35 @@ test('Proposal card preview renders all 36 role variants with inert actions',()=
       assert.match(html,new RegExp(`data-card-stage="${stage.id}"`));
       assert.match(html,new RegExp(`data-card-role="${role}"`));
       assert.doesNotMatch(html,/data-proposal-/);
+      if(stage.id==='submitted'){
+        assert.match(html,/class="chat-proposal-rating-submitted">Rating submitted<\/button>/);
+      }
       if(stage.id==='system-handed-over' && role==='client'){
         assert.match(html,/is-two-actions/);
       }
     }
   }
   assert.equal((view.renderGallery().match(/<article class="chat-project-proposal-card"/g)||[]).length,42);
+  const fiveStarSubmitted=view.render({...proposal,agreement:{
+    id:'preview-agreement',
+    project_status:'COMPLETED',
+    rating:{state:'submitted',mine:{rating:5}}
+  }});
+  assert.match(fiveStarSubmitted,/Your rating: \u2605{5} 5\/5/);
+  assert.doesNotMatch(fiveStarSubmitted,/5\.0\/5/);
+  assert.match(fiveStarSubmitted,/class="chat-proposal-rating-submitted" data-proposal-payments="preview-proposal" data-proposal-payment-action="rate">Rating submitted<\/button>/);
+  assert.doesNotMatch(fiveStarSubmitted,/class="chat-proposal-rating-submitted"[^>]*disabled/);
+  const counterpartSubmitted=view.render({...proposal,agreement:{
+    id:'preview-agreement',
+    project_status:'COMPLETED',
+    rating:{
+      state:'other_submitted',
+      other:{name:'Dina',rating:5,feedback:'Great delivery'}
+    }
+  }});
+  assert.match(counterpartSubmitted,/Dina rated you/);
+  assert.match(counterpartSubmitted,/★★★★★ 5\/5/);
+  assert.match(counterpartSubmitted,/Great delivery/);
   const liveProposal = {
     ...proposal,
     agreement: {
@@ -627,6 +650,20 @@ test('agreement rating uses one star score, optional feedback, and mutual public
   assert.match(payment,/ratingStars\('rating', 'Overall rating'\)/);
   assert.match(payment,/submitAgreementReview\(agreementId, rating, fields\.text \|\| ''\)/);
   assert.match(payment,/loadAgreementReviewState\(agreementId\)/);
+  assert.match(payment,/const readOnly = ratingState\.hasSubmitted === true/);
+  assert.match(payment,/feedbackInput\.value = readOnly \? feedback : ''/);
+  assert.match(payment,/feedbackInput\.readOnly = readOnly/);
+  assert.match(payment,/input\.disabled = readOnly/);
+  assert.match(payment,/ratingForm\.querySelector\('\[type="submit"\]'\)\.hidden = readOnly/);
+  assert.match(payment,/snapshot\?\.room\?\.ratingState\?\.hasSubmitted === true/);
+  assert.match(payment,/button\('rate', 'Rating submitted', false, false, 'agreement-rating-submitted'\)/);
+  assert.match(payment,/async function openAgreementRating[\s\S]*?loadAgreementReviewState\(agreementId\)/);
+  assert.match(payment,/if \(action === 'rate'\) \{\s*void openAgreementRating\(/);
+  assert.match(payment,/ratingTitle\.textContent = 'Loading your rating…'/);
+  assert.match(payment,/ratingCounterpartReview\.innerHTML = counterpartReviewMarkup\(ratingState, counterpart\)/);
+  assert.match(payment,/ratingState\.other\?\.feedback/);
+  assert.match(payment,/snapshot\?\.payments\?\.some/);
+  assert.match(html,/id="agreementRatingCounterpartReview"/);
   assert.match(payment,/counterpartRating/);
   assert.match(payment,/Both reviews are published on the profiles/);
   assert.match(payment,/Published when .*rates too, or after the 14-day window/);
@@ -637,6 +674,6 @@ test('agreement rating uses one star score, optional feedback, and mutual public
   assert.match(html,/<textarea name="text" rows="3" maxlength="500" placeholder="Share your experience working together\."><\/textarea>/);
   assert.doesNotMatch(html,/agreementRatingCriteria|data-rating-overall-value/);
   assert.match(html,/14-day window/);
-  assert.match(styles,/width: min\(920px, calc\(100vw - 32px\)\)/);
+  assert.match(styles,/width: min\(840px, calc\(100vw - 32px\)\)/);
   assert.match(styles,/\.agreement-rating-results/);
 });
