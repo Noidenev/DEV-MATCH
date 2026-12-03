@@ -4,9 +4,15 @@ export function supabasePaymentStore(url, key, request = fetch) {
   const bearer = {apikey: key, Authorization: `Bearer ${key}`};
   const args = ref => ({p_conversation: ref.conversationId, p_project: ref.projectId});
 
-  async function rpc(name, body) {
+  async function rpc(name, body, authorization = null) {
     return call(`/rest/v1/rpc/${name}`, {
-      method: 'POST', headers: {...bearer, 'Content-Type': 'application/json'}, body: JSON.stringify(body)
+      method: 'POST',
+      headers: {
+        ...bearer,
+        ...(authorization ? {Authorization: authorization} : {}),
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(body)
     });
   }
 
@@ -45,11 +51,11 @@ export function supabasePaymentStore(url, key, request = fetch) {
       ]);
       return [...projects, ...agreements];
     },
-    async agreementRatingState(user, agreementId) {
+    async agreementRatingState(user, agreementId, authorization) {
       const states = await rpc('get_agreement_proposal_rating_states', {
         p_agreement_ids: [agreementId],
         p_viewer_id: user
-      });
+      }, authorization);
       if (!states || typeof states !== 'object' || !Object.hasOwn(states, agreementId)) {
         throw new PaymentError(502, 'The project rating status could not be loaded.');
       }

@@ -81,16 +81,16 @@ export function paymentService(store, gateway) {
     return result;
   }
 
-  async function paymentResult(user, ref, result) {
+  async function paymentResult(user, ref, result, authorization) {
     const snapshot = paymentSnapshot(result.state || emptyState(), result.role, gateway.configured);
     if (ref.agreementId && result.role !== 'reviewer' && store.agreementRatingState) {
-      snapshot.room.ratingState = await store.agreementRatingState(user, ref.agreementId);
+      snapshot.room.ratingState = await store.agreementRatingState(user, ref.agreementId, authorization);
     }
     return snapshot;
   }
 
   return {
-    async handle(user, body) {
+    async handle(user, body, authorization = null) {
       const {operation, conversationId, projectId, agreementId} = body;
       if (operation === 'reviews') return store.reviewerRooms(user);
       requireCondition(!Object.hasOwn(body, 'role'), 'The payment role is determined by the room participants.', 400);
@@ -138,7 +138,7 @@ export function paymentService(store, gateway) {
       }
       if (operation === 'apply') {
         const result = await mutate(ref, load, (state, role) => applyAction(state, role, body, user));
-        return paymentResult(user, ref, result);
+        return paymentResult(user, ref, result, authorization);
       }
       requireCondition(['snapshot', 'refresh'].includes(operation), 'The payment action is invalid.', 400);
       if (operation === 'refresh' && gateway.configured) {
@@ -146,7 +146,7 @@ export function paymentService(store, gateway) {
         await Promise.all(active.map(payment => sync(ref, load, payment.order_id)));
         result = withPaymentState(ref, await load());
       }
-      return paymentResult(user, ref, {...result, state: result.state || emptyState()});
+      return paymentResult(user, ref, {...result, state: result.state || emptyState()}, authorization);
     },
 
     async webhook(body) {

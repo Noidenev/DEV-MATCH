@@ -20,6 +20,7 @@ const proposal = {
 
 test('Agreement payment snapshots include the viewer-specific rating state', async () => {
   const {paymentService} = await import('../supabase/functions/payment-api/service.mjs');
+  const authorization = 'Bearer user-session-token';
   const ratingState = {state: 'other_submitted', canReview: true, counterpartSubmitted: true};
   const state = {
     room: {timelineVersion: 2, project: 'COMPLETED', escrow: 'RELEASED',
@@ -29,15 +30,33 @@ test('Agreement payment snapshots include the viewer-specific rating state', asy
   const store = {
     context: async () => ({role: 'client', version: 1, state}),
     processDue: async () => {},
-    agreementRatingState: async (user, id) => {
+    agreementRatingState: async (user, id, requestAuthorization) => {
       assert.equal(user, client);
       assert.equal(id, agreementId);
+      assert.equal(requestAuthorization, authorization);
       return ratingState;
     }
   };
   const service = paymentService(store, {configured: true});
-  const snapshot = await service.handle(client, {operation: 'snapshot', agreementId});
+  const snapshot = await service.handle(client, {operation: 'snapshot', agreementId}, authorization);
   assert.deepEqual(snapshot.room.ratingState, ratingState);
+});
+
+test('Payment store uses the validated user session for private rating-state RPCs', async () => {
+  const {supabasePaymentStore} = await import('../supabase/functions/payment-api/store.mjs');
+  const authorization = 'Bearer user-session-token';
+  let rpcRequest;
+  const store = supabasePaymentStore('https://database.example', 'service-role-key', async (url, options) => {
+    rpcRequest = {url: new URL(url), options};
+    return Response.json({[agreementId]: {state: 'can_rate'}});
+  });
+
+  const state = await store.agreementRatingState(client, agreementId, authorization);
+
+  assert.equal(state.state, 'can_rate');
+  assert.equal(rpcRequest.url.pathname, '/rest/v1/rpc/get_agreement_proposal_rating_states');
+  assert.equal(rpcRequest.options.headers.apikey, 'service-role-key');
+  assert.equal(rpcRequest.options.headers.Authorization, authorization);
 });
 
 async function fixture(t) {

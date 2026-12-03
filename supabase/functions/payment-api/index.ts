@@ -55,7 +55,7 @@ Deno.serve(async request => {
     if (origin && !cors) throw new PaymentError(403, 'This payment request origin is not allowed.');
     const user = await store.user(request.headers.get('authorization'));
     if (!user) throw new PaymentError(401, 'Log in to DEV-MATCH to access payments.');
-    const data = await service.handle(user, await readBody(request));
+    const data = await service.handle(user, await readBody(request), request.headers.get('authorization'));
     return jsonResponse({data}, 200, cors);
   } catch (error) {
     if (error instanceof PaymentError) return jsonResponse({error: error.message}, error.status, cors);
