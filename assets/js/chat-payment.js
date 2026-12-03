@@ -831,7 +831,7 @@
             ${button('rate', 'Rating submitted', false, false, 'agreement-rating-submitted')}
           </div>`
         : canRate
-          ? `${counterpartReviewMarkup(ratingState, counterpartName)}
+          ? `<div class="agreement-rating-results agreement-rating-counterpart-review">${counterpartReviewMarkup(ratingState, counterpartName)}</div>
             <div class="agreement-step-actions">${button('rate', 'Rate', true)}</div>`
           : ratingState.counterpartSubmitted && ratingState.counterpartPublished
             ? `<div class="agreement-rating-results">
@@ -961,10 +961,8 @@
     const feedback = typeof review.feedback === 'string' && review.feedback.trim()
       ? safe(review.feedback)
       : 'No written feedback.';
-    return `<div class="agreement-rating-results agreement-rating-counterpart-review">
-      <p>${safe(review.name || counterpartName)} rated you · ${ratingStarsDisplay(rating)} <strong>${ratingLabel}</strong></p>
-      <p>${feedback}</p>
-    </div>`;
+    return `<p>${safe(review.name || counterpartName)} rated you · ${ratingStarsDisplay(rating)} <strong>${ratingLabel}</strong></p>
+      <p>${feedback}</p>`;
   }
 
   function updateRatingStars(group) {

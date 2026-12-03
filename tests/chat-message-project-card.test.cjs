@@ -661,6 +661,8 @@ test('agreement rating uses one star score, optional feedback, and mutual public
   assert.match(payment,/if \(action === 'rate'\) \{\s*void openAgreementRating\(/);
   assert.match(payment,/ratingTitle\.textContent = 'Loading your rating…'/);
   assert.match(payment,/ratingCounterpartReview\.innerHTML = counterpartReviewMarkup\(ratingState, counterpart\)/);
+  assert.match(payment,/<div class="agreement-rating-results agreement-rating-counterpart-review">\$\{counterpartReviewMarkup\(ratingState, counterpartName\)\}<\/div>/);
+  assert.match(payment,/return `<p>\$\{safe\(review\.name \|\| counterpartName\)\} rated you/);
   assert.match(payment,/ratingState\.other\?\.feedback/);
   assert.match(payment,/snapshot\?\.payments\?\.some/);
   assert.match(html,/id="agreementRatingCounterpartReview"/);
