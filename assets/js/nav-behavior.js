@@ -664,6 +664,7 @@
     if (!mobileSettingsDrawer || !mobileSettingsBackdrop) return;
     window.clearTimeout(mobileSettingsDrawerCloseTimer);
     if (isOpen) {
+      document.body.classList.add('mobile-settings-drawer-open');
       const role = isClientMode ? 'client' : 'dev';
       mobileSettingsDrawer.querySelectorAll('.mobile-settings-item').forEach(link => {
         link.href = `devmatch-settings.html?role=${role}&returnTo=profile-settings#panel-${link.dataset.settingsCategory}`;
@@ -705,6 +706,7 @@
     mobileSettingsDrawerCloseTimer = window.setTimeout(() => {
       if (mobileSettingsDrawer) mobileSettingsDrawer.hidden = true;
       if (mobileSettingsBackdrop) mobileSettingsBackdrop.hidden = true;
+      document.body.classList.remove('mobile-settings-drawer-open');
     }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 240);
     headerUserLink?.focus();
   }
@@ -761,6 +763,19 @@
       link.append(icon, label, chevron);
       navigation.appendChild(link);
     });
+
+    const signOutLink = document.createElement('a');
+    signOutLink.className = 'mobile-settings-item mobile-settings-logout header-account-logout';
+    signOutLink.href = 'devmatch-auth.html?mode=login';
+    signOutLink.setAttribute('aria-label', 'Sign out');
+    const signOutIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    signOutIcon.setAttribute('viewBox', '0 0 24 24');
+    signOutIcon.setAttribute('aria-hidden', 'true');
+    signOutIcon.innerHTML = '<path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h7v18h-7"/>';
+    const signOutLabel = document.createElement('span');
+    signOutLabel.textContent = 'Sign out';
+    signOutLink.append(signOutIcon, signOutLabel);
+    navigation.appendChild(signOutLink);
 
     mobileSettingsDrawer.append(drawerHeader, navigation);
     document.body.append(mobileSettingsBackdrop, mobileSettingsDrawer);

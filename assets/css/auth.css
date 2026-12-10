@@ -28,6 +28,8 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .back{display:inline-flex;align-items:center;gap:8px;color:var(--muted);text-decoration:none;font-size:14px;margin-bottom:22px}
 .roleline{display:flex;align-items:center;gap:12px;font-size:13px;margin-bottom:18px;flex-wrap:wrap}
 .roleline .tag{display:inline-flex;gap:6px;align-items:center;background:var(--chip);border-radius:99px;padding:4px 12px;font-weight:600}
+.roleline .tag .developer-mode-icon{background-color:var(--ink)}
+.roleline .tag .client-mode-icon{width:1em;height:1em;flex:none}
 .link{background:none;border:0;padding:0;text-decoration:underline;text-underline-offset:3px;font-size:inherit}
 h1{font-size:clamp(30px,4vw,38px);letter-spacing:-.04em;line-height:1.1;font-weight:800}
 .sub{color:var(--muted);font-size:17px;margin:10px 0 26px}

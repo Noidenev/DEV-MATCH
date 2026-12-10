@@ -1460,7 +1460,7 @@
     display: flex;
     width: 100%;
     gap: 2px;
-    margin: 0 0 16px;
+    margin: 8px 0 16px;
     padding: 4px;
     border: 1px solid #e2e4e8;
     border-radius: 99px;

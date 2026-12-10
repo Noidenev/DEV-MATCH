@@ -19,16 +19,22 @@
 
   // Mode detection
   const urlParams = new URLSearchParams(window.location.search);
+  const isClient = urlParams.get('role') === 'client' || document.body.classList.contains('client-shell-page');
   const mobileFavoritesBackLink = document.getElementById('mobileFavoritesBack');
   if (mobileFavoritesBackLink) {
     const previousPage = new URL(document.referrer || window.location.href);
     const previousPageName = previousPage.pathname.split('/').pop();
-    if (previousPage.origin === window.location.origin
-      && ['devmatch-find-projects.html', 'devmatch-find-clients.html'].includes(previousPageName)) {
+    const explorePages = isClient
+      ? ['devmatch-discover-projects.html', 'devmatch-discover-project-detail.html',
+        'devmatch-find-developers.html', 'devmatch-developer-profile.html']
+      : ['devmatch-find-projects.html', 'devmatch-find-project-detail.html', 'devmatch-find-clients.html'];
+    mobileFavoritesBackLink.href = isClient
+      ? 'devmatch-discover-projects.html'
+      : 'devmatch-find-projects.html';
+    if (previousPage.origin === window.location.origin && explorePages.includes(previousPageName)) {
       mobileFavoritesBackLink.href = `${previousPageName}${previousPage.search}${previousPage.hash}`;
     }
   }
-  const isClient = urlParams.get('role') === 'client' || document.body.classList.contains('client-shell-page');
   const clientProfileOptions = window.DEVMATCH_CLIENT_PROFILE_OPTIONS;
   const initialFavoriteGrid = document.getElementById('favGrid');
   window.DEVMATCH_SKELETON?.cards(initialFavoriteGrid,4,'favorite-project');

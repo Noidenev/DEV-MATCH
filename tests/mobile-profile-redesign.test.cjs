@@ -32,6 +32,10 @@ test('mobile client Quick Contact has no card styling or heading',()=>{
   assert.match(profileCss,/@media\s*\(orientation:portrait\)\s*,\s*\(aspect-ratio:1\s*\/\s*1\)\s*\{[\s\S]*?\.my-profile-page\.client-profile-view\s+#clientQuickContactMobile\s+\.contact-card\{\s*padding:0;\s*border:0;\s*background:none;\s*box-shadow:none;\s*\}[\s\S]*?\.my-profile-page\.client-profile-view\s+#clientQuickContactMobile\s+\.contact-card\s+\.card-heading\{display:none\}/);
 });
 
+test('mobile public profile separates Quick Contact from the statistics cards',()=>{
+  assert.match(profileCss,/@media\s*\(orientation:portrait\)\s*,\s*\(max-width:820px\)\s*\{[\s\S]*?:is\(body\.client-profile-view,body\.developer-profile-view\)\s+\.profile-columns\{\s*margin-top:clamp\(12px,2\.4vw,16px\);\s*\}/);
+});
+
 test('mobile profile stats retain zero and unavailable-rating defaults from existing data',()=>{
   assert.match(profileHtml,/id="mobileStatViews">0<\/strong>/);
   assert.match(profileHtml,/id="mobileStatFavorites">0<\/strong>/);

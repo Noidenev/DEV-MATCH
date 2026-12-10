@@ -718,7 +718,7 @@
     flex-basis:max-content;
   }
   .find-projects-page .marketplace-main[data-marketplace="requests"] .filter-controls{
-    width:100%;
+    display:none;
   }
   .find-projects-page .marketplace-main[data-marketplace="requests"] .filter-controls label{
     min-width:0;

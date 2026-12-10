@@ -36,6 +36,12 @@ test('mobile settings categories open a detail page with a category title and ba
   assert.match(profileNavigationJs,/profileSearchParams\.get\('settingsReturn'\) === '1'[\s\S]*?setMobileSettingsDrawerOpen\(true, returningFromSettings\)/);
   assert.match(profileNavigationJs,/mobileSettingsDrawer\.classList\.add\('mobile-settings-no-transition'\)/);
   assert.match(profileNavigationJs,/mobileSettingsDrawer\?\.classList\.remove\('mobile-settings-no-transition'\)/);
+  assert.match(profileNavigationJs,/signOutLink\.className = 'mobile-settings-item mobile-settings-logout header-account-logout'/);
+  assert.match(profileNavigationJs,/signOutLabel\.textContent = 'Sign out'/);
+  assert.match(profileNavigationJs,/navigation\.appendChild\(signOutLink\);\s*mobileSettingsDrawer\.append/);
+  assert.match(profileCss,/\.mobile-settings-item\.mobile-settings-logout\{[^}]*color:#dc2626/);
+  assert.match(profileCss,/\.mobile-settings-item\.mobile-settings-logout>svg:first-child\{stroke:#dc2626\}/);
+  assert.match(profileCss,/body\.mobile-settings-drawer-open>\.floating-chat\{display:none\}/);
   assert.match(profileCss,/\.mobile-settings-backdrop\.mobile-settings-no-transition,[\s\S]*?\.mobile-settings-drawer\.mobile-settings-no-transition\{transition:none\}/);
 });
 

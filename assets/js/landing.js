@@ -66,13 +66,24 @@
     developerGrid.innerHTML=people.length?people.map(person=>{
       const profile=person.profile_data||{},name=String(person.display_name||'DEV-MATCH member');
       const skills=Array.isArray(profile.skills)?profile.skills.map(String):[];
-      const specialty=String(profile.specialtyOther||profile.specialty||'Developer');
+      const specialtyValues=Array.isArray(profile.specialty)?profile.specialty
+        :typeof profile.specialty==='string'?profile.specialty.split(/[,\n]/):[];
+      const specialties=specialtyValues.map(value=>String(value).trim()).filter(Boolean).map(value=>
+        value.toLowerCase()==='other'&&typeof profile.specialtyOther==='string'&&profile.specialtyOther.trim()
+          ?profile.specialtyOther.trim():value
+      );
+      if(!specialties.length)specialties.push(String(profile.specialtyOther||'Developer'));
       const location=String(profile.city||'Location not provided');
       const availability=String(profile.availability||'Availability not provided');
+      const publishedProjects=Number(person.published_portfolio_count)||0;
+      const viewsCount=Number(person.views_count)||0;
+      const favoriteCount=Number(person.favorite_count)||0;
+      const ratingCount=Number(person.rating_count)||0;
+      const ratingValue=ratingCount>0&&Number.isFinite(Number(person.rating))?Number(person.rating).toFixed(1):'—';
       return `<article class="card dcard"><div class="dh"><span class="av">${escapeHtml(initials(name))}</span><div><b>${escapeHtml(name)}</b><span>${pin}${escapeHtml(location)}</span></div></div>
-        <div class="tags"><span class="status s-free">● ${escapeHtml(availability)}</span><span class="t">${escapeHtml(specialty)}</span></div>
+        <div class="tags"><span class="status s-free">● ${escapeHtml(availability)}</span>${specialties.map(specialty=>`<span class="t">${escapeHtml(specialty)}</span>`).join('')}</div>
         <p>${escapeHtml(profile.bio||'No biography provided.')}</p><div class="tags">${skills.slice(0,4).map(skill=>`<span class="m">${escapeHtml(skill)}</span>`).join('')}</div>
-        <div class="dstats"><div><b>${Number(person.published_portfolio_count)||0}</b><small>Published projects</small></div></div>
+        <div class="dstats"><div><b>${publishedProjects}</b><small>Projects</small></div><div><b>${viewsCount}</b><small>Views</small></div><div><b>${favoriteCount}</b><small>Favorites</small></div><div><b>${ratingValue}</b><small>${ratingCount} ratings</small></div></div>
         <div class="acts"><a class="btn ghost sm2" href="devmatch-developer-profile.html?developer=${encodeURIComponent(person.id)}">View Profile</a><a class="btn sm2" href="devmatch-chat.html?contact=${encodeURIComponent(person.id)}&amp;role=client">${wa}Contact</a></div></article>`;
     }).join(''):'<p class="landing-empty" role="status">No developer profiles are available yet.</p>';
   }
@@ -81,15 +92,6 @@
     window.DEVMATCH_SKELETON?.status(directoryStatus,'Loading developer directory');
     window.DEVMATCH_SKELETON?.cards(developerGrid,4,'landing-developer');
     try{
-      const user=await window.devMatchBackend.ready;
-      if(!user){developerGrid.innerHTML='';directoryStatus.textContent='Sign in to browse developer profiles.';return;}
-      window.DEVMATCH_SKELETON?.status(directoryStatus,'Loading developer directory');
-      const account = await window.devMatchBackend.loadProfile(user);
-      if(account.account_role!=='client'){
-        developerGrid.innerHTML='';
-        directoryStatus.textContent='Developer profiles are available to client accounts.';
-        return;
-      }
       const {data,error}=await window.devMatchBackend.client.rpc('get_landing_featured_developers');
       if(error)throw error;
       renderDevelopers(data||[]);directoryStatus.hidden=true;

@@ -4,15 +4,21 @@ const fs=require('node:fs');
 const path=require('node:path');
 
 const marketplaceCss=fs.readFileSync(path.join(__dirname,'../assets/css/marketplace.css'),'utf8');
+const favoritesCss=fs.readFileSync(path.join(__dirname,'../assets/css/favorites.css'),'utf8');
 const findClientsCss=fs.readFileSync(path.join(__dirname,'../assets/css/find-clients.css'),'utf8');
 const mobileNavigationCss=fs.readFileSync(path.join(__dirname,'../assets/css/mobile-navigation.css'),'utf8');
 const marketplaceJs=fs.readFileSync(path.join(__dirname,'../assets/js/marketplace.js'),'utf8');
 const findClientsJs=fs.readFileSync(path.join(__dirname,'../assets/js/find-clients.js'),'utf8');
 const navBehaviorJs=fs.readFileSync(path.join(__dirname,'../assets/js/nav-behavior.js'),'utf8');
 
+test('mobile Favorites tabs have spacing below the header',()=>{
+  assert.match(favoritesCss,/body\.favorites-page-layout \.fav-tabs \{\s*position: sticky;[\s\S]*?margin: 8px 0 16px;/);
+});
+
 test('mobile project categories and sort/filter actions stay sticky together',()=>{
   assert.match(marketplaceJs,/actions\.append\(categories\);\s*stickyActions\.append\(sortControl, toggle, panel\)/);
   assert.match(marketplaceCss,/\.find-projects-page \.marketplace-main\[data-marketplace="requests"\] #resultsSummary\{\s*width:100%;\s*text-align:left;/);
+  assert.match(marketplaceCss,/\.find-projects-page \.marketplace-main\[data-marketplace="requests"\] \.filter-controls\{\s*display:none;/);
   const actionStyles=marketplaceCss.match(/\.find-projects-page \.marketplace-main\[data-marketplace="requests"\] \.mobile-market-actions\{\s*display:block;[^}]*\}/);
   const stickyStyles=marketplaceCss.match(/\.mobile-market-sticky-actions\{\s*--mobile-actions-edge-gap:14px;[^}]*\}/);
   assert.ok(actionStyles,'mobile project categories should have a sticky wrapper');
@@ -183,8 +189,12 @@ test('mobile Favorites uses an Explore header, active Explore navigation, and st
   assert.match(favoritesCss,/body\.favorites-page-layout \.fav-grid \{\s*grid-template-columns: minmax\(0, 1fr\);/);
   assert.match(favoritesCss,/body\.favorites-page-layout \.fav-client-card \{\s*box-sizing: border-box;\s*width: 100%;\s*min-width: 0;/);
   assert.match(favoritesCss,/body\.favorites-page-layout \.fav-client-meta-box \{\s*min-width: 0;\s*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/);
-  assert.match(favoritesHtml,/favorites\.css\?v=20261127-favorites-square-mobile-cards-v1/);
+  assert.match(favoritesHtml,/favorites\.css\?v=20261211-mobile-favorites-tabs-gap-v1/);
   assert.match(favoritesJs,/new URL\(document\.referrer \|\| window\.location\.href\)/);
+  assert.match(favoritesJs,/const isClient = urlParams\.get\('role'\) === 'client' \|\| document\.body\.classList\.contains\('client-shell-page'\)/);
+  assert.match(favoritesJs,/const explorePages = isClient\s*\? \['devmatch-discover-projects\.html', 'devmatch-discover-project-detail\.html'[\s\S]*?'devmatch-developer-profile\.html'\]\s*: \['devmatch-find-projects\.html', 'devmatch-find-project-detail\.html', 'devmatch-find-clients\.html'\]/);
+  assert.match(favoritesJs,/mobileFavoritesBackLink\.href = isClient\s*\? 'devmatch-discover-projects\.html'\s*: 'devmatch-find-projects\.html'/);
+  assert.match(favoritesJs,/previousPage\.origin === window\.location\.origin && explorePages\.includes\(previousPageName\)/);
   assert.match(favoritesJs,/querySelectorAll\('\[data-favorites-clear-all\]'\)/);
   assert.match(favoritesJs,/mobileFavCountEl\.textContent = savedCountText/);
   assert.match(favoritesJs,/function renderMobileFavoritesSortOptions\(\)/);

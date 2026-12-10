@@ -1181,6 +1181,8 @@
     border-radius: 0;
     background: transparent;
     box-shadow: none;
+    opacity: 1;
+    transform: none;
   }
   .mobile-devs-filter-fields .dropdown-item {
     min-width: 0;

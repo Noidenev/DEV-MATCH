@@ -67,6 +67,7 @@ test('Client Developers mobile layout moves the existing sort and filter control
   assert.match(html,/class="mobile-devs-actions"/);
   assert.match(html,/id="mobileDevsSortMenu"/);
   assert.match(html,/id="mobileDevsFilterPanel"/);
+  assert.match(html,/assets\/css\/find-developers\.css\?v=20261211-mobile-filter-opacity-v2/);
   assert.match(html,/data-sort="name"/);
   assert.match(html,/data-sort="projects"/);
   assert.match(js,/filterFields\.append\(filterPills\)/);
@@ -80,6 +81,7 @@ test('Client Developers mobile layout moves the existing sort and filter control
   assert.match(css,/\.mobile-devs-sort-menu \.sort-btn\s*\{\s*box-sizing: border-box;\s*width: 100%;/);
   assert.match(css,/\.mobile-devs-filter-fields \.filter-pill-btn\s*\{\s*display: none;/);
   assert.match(css,/\.mobile-devs-filter-fields \.filter-dropdown-container \.dropdown-menu\s*\{[\s\S]*?display: grid;[\s\S]*?grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
+  assert.match(css,/\.mobile-devs-filter-fields \.filter-dropdown-container \.dropdown-menu\s*\{[\s\S]*?opacity: 1;[\s\S]*?transform: none;/);
   assert.match(css,/\.dropdown-item\.selected::after\s*\{[\s\S]*?dropdown-check\.svg/);
   assert.match(html,/class="mobile-devs-filter-heading" role="heading" aria-level="3">Specialization/);
   assert.match(html,/class="mobile-devs-filter-heading" role="heading" aria-level="3">Status/);
@@ -93,7 +95,7 @@ test('Client Developers mobile tab switch matches the Projects switch animation'
   const mobileProjectsAnimation=css.lastIndexOf('.devs-tabs-toggle.projects-active::before');
   const desktopDevelopersAnimation=css.indexOf('.devs-tabs-toggle.developers-active::before');
 
-  assert.match(html,/find-developers\.css\?v=20261127-mobile-devs-dock-under-header-v1/);
+  assert.match(html,/find-developers\.css\?v=20261211-mobile-filter-opacity-v2/);
   assert.match(html,/nav-behavior\.js\?v=20261127-mobile-devs-dock-under-header-v1/);
   assert.match(css,/\.devs-tabs-toggle::before\s*\{[\s\S]*?box-shadow: 0 1px 4px #00000014;/);
   assert.ok(mobileProjectsAnimation > desktopDevelopersAnimation,'the mobile Projects animation should override the shared desktop rule');

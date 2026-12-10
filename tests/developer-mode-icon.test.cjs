@@ -7,6 +7,7 @@ const root=path.join(__dirname,'..');
 const iconCss=fs.readFileSync(path.join(root,'assets/css/developer-mode-icon.css'),'utf8');
 const authJs=fs.readFileSync(path.join(root,'assets/js/auth.js'),'utf8');
 const authHtml=fs.readFileSync(path.join(root,'devmatch-auth.html'),'utf8');
+const authCss=fs.readFileSync(path.join(root,'assets/css/auth.css'),'utf8');
 const profileJs=fs.readFileSync(path.join(root,'assets/js/my-profile.js'),'utf8');
 const profileHtml=fs.readFileSync(path.join(root,'devmatch-my-profile.html'),'utf8');
 const conceptSvg=fs.readFileSync(path.join(root,'devmatch-profile-design-concept.svg'),'utf8');
@@ -23,9 +24,12 @@ test('developer mode markers use the supplied icon throughout the UI',()=>{
   }
   assert.match(authJs,/class="developer-mode-icon"/);
   assert.match(authJs,/class="client-mode-icon"/);
+  assert.match(authJs,/cli:\{tag:'<svg class="client-mode-icon"[^>]*>[\s\S]*?<\/svg> Client account'/);
   assert.doesNotMatch(authJs,/&lt;&gt;/);
+  assert.match(authCss,/\.roleline \.tag \.developer-mode-icon\{background-color:var\(--ink\)\}/);
+  assert.match(authCss,/\.roleline \.tag \.client-mode-icon\{width:1em;height:1em;flex:none\}/);
   assert.match(authHtml,/developer-mode-icon\.css\?v=20261125-developer-mode-icon-v2/);
-  assert.match(authHtml,/auth\.js\?v=20261128-client-mode-icon-v1/);
+  assert.match(authHtml,/auth\.js\?v=20261211-client-register-tag-icon-v1/);
   assert.match(profileJs,/workspaceIcon\.innerHTML='<span class="developer-mode-icon"/);
   assert.doesNotMatch(profileJs,/workspaceIcon\.textContent='<\/>'/);
   assert.match(profileHtml,/my-profile\.js\?v=20261126-profile-overview-v1/);

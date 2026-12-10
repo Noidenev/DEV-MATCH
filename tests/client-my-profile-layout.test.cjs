@@ -86,6 +86,7 @@ test('Desktop profile layout keeps statistics and role details aligned',()=>{
 });
 
 test('Mobile profile keeps stacked contact cards and visible WhatsApp action',()=>{
+  assert.match(profileCss,/@media\(orientation:portrait\)\{[\s\S]*?\.my-profile-page \.profile-page-heading\{margin-bottom:0\}[\s\S]*?\.my-profile-page \.profile-page-heading h1\{\s*position:absolute;[\s\S]*?clip:rect\(0,0,0,0\);[\s\S]*?white-space:nowrap;[\s\S]*?border:0/);
   assert.match(profileCss,/@media\(orientation:portrait\)\{[\s\S]*?:is\(body\.client-profile-view,body\.developer-profile-view\) \.client-profile-side\{[\s\S]*?grid-template-columns:minmax\(0,1fr\)/);
   assert.match(profileCss,/@media\(orientation:portrait\)\{[\s\S]*?:is\(body\.client-profile-view,body\.developer-profile-view\) #clientQuickContactDesktop,[\s\S]*?#clientShowcaseDesktop\{display:none\}/);
   assert.match(profileCss,/:is\(body\.client-profile-view,body\.developer-profile-view\) #clientQuickContactMobile\{display:block\}/);

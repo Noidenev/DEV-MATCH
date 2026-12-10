@@ -713,6 +713,13 @@ body.my-profile-page .sidebar nav a{line-height:normal}
     stroke-linecap:round;
     stroke-linejoin:round;
   }
+  .mobile-settings-item.mobile-settings-logout{
+    margin-top:8px;
+    border-top:1px solid #eeeeef;
+    color:#dc2626;
+  }
+  .mobile-settings-item.mobile-settings-logout>svg:first-child{stroke:#dc2626}
+  body.mobile-settings-drawer-open>.floating-chat{display:none}
 }
 
 @media(orientation: portrait) and (prefers-reduced-motion:reduce){
@@ -1054,6 +1061,9 @@ body.my-profile-page .sidebar nav a{line-height:normal}
     gap:clamp(12px,2.4vw,16px);
     margin-top:clamp(12px,2.4vw,16px);
   }
+  :is(body.client-profile-view,body.developer-profile-view) .profile-columns{
+    margin-top:clamp(12px,2.4vw,16px);
+  }
   :is(body.client-profile-view,body.developer-profile-view) .client-profile-side[hidden]{display:none}
   :is(body.client-profile-view,body.developer-profile-view) .client-profile-side>div{min-width:0}
   :is(body.client-profile-view,body.developer-profile-view) .client-profile-side .profile-card{
@@ -1090,4 +1100,19 @@ body.my-profile-page .sidebar nav a{line-height:normal}
   .my-profile-page.client-profile-view #clientQuickContactMobile .contact-card .card-heading{display:none}
   .my-profile-page.client-profile-view #clientQuickContactMobile .contact-card>p{margin:0 0 4px}
   .my-profile-page.client-profile-view #clientQuickContactMobile .contact-card .contact-message{margin-top:0}
+}
+
+@media(orientation:portrait){
+  .my-profile-page .profile-page-heading{margin-bottom:0}
+  .my-profile-page .profile-page-heading h1{
+    position:absolute;
+    width:1px;
+    height:1px;
+    padding:0;
+    margin:-1px;
+    overflow:hidden;
+    clip:rect(0,0,0,0);
+    white-space:nowrap;
+    border:0;
+  }
 }
